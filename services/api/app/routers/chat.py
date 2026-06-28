@@ -1,17 +1,15 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from services.api.app.adapters.gemini import GeminiRuntimeProvider
-from services.api.app.models import ChatRequest
+from services.api.app.dependencies import get_chat_mock_service
+from services.api.app.models import ChatMockRequest, ChatMockResponse
+from services.api.app.services.chat_service import ChatMockService
 
 router = APIRouter(prefix="/chat", tags=["chat"])
-runtime = GeminiRuntimeProvider()
 
 
-@router.post("/mock")
-async def chat_mock(payload: ChatRequest) -> dict[str, object]:
-    response = await runtime.chat(payload)
-    return {
-        "provider": response["provider"],
-        "message": {"role": "assistant", "content": response["content"]},
-        "used_memory_ids": response["metadata"].get("used_memory_ids", []),
-    }
+@router.post("/mock", response_model=ChatMockResponse)
+def chat_mock(
+    payload: ChatMockRequest,
+    service: ChatMockService = Depends(get_chat_mock_service),
+) -> ChatMockResponse:
+    return service.respond(payload)

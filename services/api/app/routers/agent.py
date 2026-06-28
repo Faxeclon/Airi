@@ -1,18 +1,15 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from services.api.app.adapters.gemini import GeminiRuntimeProvider
-from services.api.app.models import IntentRequest
+from services.api.app.dependencies import get_intent_service
+from services.api.app.models import IntentMockResponse, IntentRequest
+from services.api.app.services.intent_service import IntentService
 
 router = APIRouter(prefix="/agent", tags=["agent"])
-runtime = GeminiRuntimeProvider()
 
 
-@router.post("/intent/mock")
-async def classify_intent_mock(payload: IntentRequest) -> dict[str, object]:
-    response = await runtime.classify_intent(payload.text)
-    return {
-        "provider": response["provider"],
-        "intent": response["content"],
-        "confidence": 0.72,
-        "mock": True,
-    }
+@router.post("/intent/mock", response_model=IntentMockResponse)
+def classify_intent_mock(
+    payload: IntentRequest,
+    service: IntentService = Depends(get_intent_service),
+) -> IntentMockResponse:
+    return IntentMockResponse(intent=service.classify(payload.text), confidence=0.78)

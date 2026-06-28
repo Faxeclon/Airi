@@ -22,16 +22,22 @@ select {
   font: inherit;
 }
 
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .app-shell {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 260px minmax(0, 1fr);
   min-height: 100vh;
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   padding: 18px;
   background: #18212f;
   color: #f8fafc;
@@ -50,17 +56,50 @@ select {
   height: 24px;
 }
 
-.area-list {
+.inline-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px;
   gap: 8px;
 }
 
-.area-button,
+.inline-form input {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+
+.inline-form.dark input {
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.inline-form button,
 .tab,
-.composer button {
+.composer button,
+.area-button {
   border: 1px solid transparent;
   border-radius: 8px;
   cursor: pointer;
+}
+
+.inline-form button {
+  display: grid;
+  place-items: center;
+  background: #2f6fed;
+  color: #ffffff;
+}
+
+.inline-form button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.area-list {
+  display: grid;
+  gap: 8px;
+  overflow: auto;
 }
 
 .area-button {
@@ -72,6 +111,11 @@ select {
   color: #f8fafc;
   background: rgba(255, 255, 255, 0.08);
   text-align: left;
+}
+
+.area-button.active {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .area-dot {
@@ -97,6 +141,15 @@ select {
   border-bottom: 1px solid #d7dee8;
 }
 
+.context-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 220px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .topbar label {
   display: flex;
   align-items: center;
@@ -113,12 +166,29 @@ select {
 }
 
 .status-pill {
+  min-width: 78px;
   padding: 5px 9px;
   border-radius: 999px;
-  background: #e8f7ef;
-  color: #116b3a;
+  background: #f1f5f9;
+  color: #263445;
   font-size: 13px;
   font-weight: 700;
+  text-align: center;
+}
+
+.status-thinking {
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.status-success {
+  background: #e8f7ef;
+  color: #116b3a;
+}
+
+.status-error {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .main-grid {
@@ -139,7 +209,7 @@ select {
 
 .chat-panel {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
 }
@@ -152,9 +222,29 @@ select {
   border-bottom: 1px solid #e2e8f0;
 }
 
+.split-title {
+  justify-content: space-between;
+}
+
+.title-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .panel-title h1 {
   margin: 0;
   font-size: 18px;
+}
+
+.error-banner {
+  margin: 10px 14px 0;
+  padding: 9px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 14px;
 }
 
 .message-list {
@@ -223,6 +313,18 @@ select {
   border: 3px solid #263445;
   border-radius: 50%;
   background: #f8d9c4;
+}
+
+.avatar-thinking {
+  background: #fde68a;
+}
+
+.avatar-success {
+  background: #bbf7d0;
+}
+
+.avatar-error {
+  background: #fecaca;
 }
 
 .eye,
