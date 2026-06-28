@@ -1,0 +1,131 @@
+import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText } from "lucide-react";
+import type { FormEvent } from "react";
+import type { AiMode, AreaResponse, ProjectResponse } from "../types/context";
+
+type ContextPanelProps = {
+  expanded: boolean;
+  areas: AreaResponse[];
+  projects: ProjectResponse[];
+  selectedAreaId: string | null;
+  selectedProjectId: string | null;
+  selectedAreaName: string;
+  selectedProjectName: string;
+  aiMode: AiMode;
+  newAreaName: string;
+  newProjectName: string;
+  onToggle: () => void;
+  onAreaChange: (areaId: string | null) => void;
+  onProjectChange: (projectId: string | null) => void;
+  onAiModeChange: (mode: AiMode) => void;
+  onNewAreaNameChange: (value: string) => void;
+  onNewProjectNameChange: (value: string) => void;
+  onCreateArea: (event: FormEvent<HTMLFormElement>) => void;
+  onCreateProject: (event: FormEvent<HTMLFormElement>) => void;
+};
+
+const tabs = [
+  { id: "tasks", label: "Tareas", icon: ListTodo },
+  { id: "memory", label: "Memoria", icon: Brain },
+  { id: "code", label: "Codigo", icon: Code2 },
+  { id: "logs", label: "Logs", icon: ScrollText },
+];
+
+export function ContextPanel({
+  expanded,
+  areas,
+  projects,
+  selectedAreaId,
+  selectedProjectId,
+  selectedAreaName,
+  selectedProjectName,
+  aiMode,
+  newAreaName,
+  newProjectName,
+  onToggle,
+  onAreaChange,
+  onProjectChange,
+  onAiModeChange,
+  onNewAreaNameChange,
+  onNewProjectNameChange,
+  onCreateArea,
+  onCreateProject,
+}: ContextPanelProps) {
+  return (
+    <section className={`context-panel ${expanded ? "expanded" : ""}`} aria-label="Contexto de Airi">
+      <button className="context-toggle" onClick={onToggle} type="button">
+        <span>{selectedAreaName} / {selectedProjectName}</span>
+        <ChevronDown aria-hidden="true" />
+      </button>
+
+      {expanded ? (
+        <div className="context-content">
+          <label>
+            Area actual
+            <select onChange={(event) => onAreaChange(event.target.value || null)} value={selectedAreaId ?? ""}>
+              {areas.map((area) => (
+                <option key={area.id} value={area.id}>{area.name}</option>
+              ))}
+            </select>
+          </label>
+
+          <form className="mini-form" onSubmit={onCreateArea}>
+            <input
+              aria-label="Nueva area"
+              onChange={(event) => onNewAreaNameChange(event.target.value)}
+              placeholder="Nueva area"
+              value={newAreaName}
+            />
+            <button className="icon-button primary" type="submit" title="Crear area">
+              <Plus aria-hidden="true" />
+            </button>
+          </form>
+
+          <label>
+            Proyecto actual
+            <select onChange={(event) => onProjectChange(event.target.value || null)} value={selectedProjectId ?? ""}>
+              {projects.length === 0 ? <option value="">Sin proyectos</option> : null}
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+          </label>
+
+          <form className="mini-form" onSubmit={onCreateProject}>
+            <input
+              aria-label="Nuevo proyecto"
+              disabled={!selectedAreaId}
+              onChange={(event) => onNewProjectNameChange(event.target.value)}
+              placeholder="Nuevo proyecto"
+              value={newProjectName}
+            />
+            <button className="icon-button primary" disabled={!selectedAreaId} type="submit" title="Crear proyecto">
+              <Plus aria-hidden="true" />
+            </button>
+          </form>
+
+          <label>
+            Modo IA
+            <select onChange={(event) => onAiModeChange(event.target.value as AiMode)} value={aiMode}>
+              <option value="auto">Auto</option>
+              <option value="gemini">Gemini</option>
+              <option value="codex">Codex</option>
+              <option value="claude">Claude</option>
+            </select>
+          </label>
+
+          <div className="compact-tabs" aria-label="Vistas pendientes">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button key={tab.id} type="button" title={tab.label}>
+                  <Icon aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

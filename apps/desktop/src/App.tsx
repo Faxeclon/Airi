@@ -1,48 +1,10 @@
-import { Bot, Brain, Code2, ListTodo, MessageSquare, Plus, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import type { AvatarState } from "@airi/shared-types";
+import { AiriOverlay } from "./components/AiriOverlay";
+import type { OverlayAvatarState } from "./types/avatar";
+import type { AiMode, AreaResponse, ChatEntry, ChatMockResponse, ProjectResponse } from "./types/context";
 
 const API_BASE_URL = import.meta.env.VITE_AIRI_API_BASE_URL ?? "http://127.0.0.1:8787";
-
-type AreaResponse = {
-  id: string;
-  name: string;
-  color?: string | null;
-  created_at: string;
-};
-
-type ProjectResponse = {
-  id: string;
-  area_id: string;
-  name: string;
-  status: "active" | "paused" | "archived";
-  created_at: string;
-};
-
-type ChatMockResponse = {
-  provider: string;
-  reply: string;
-  intent: "task" | "coding" | "idea" | "organize" | "chat";
-  area_id?: string | null;
-  area_name?: string | null;
-  project_id?: string | null;
-  project_name?: string | null;
-  conversation_id: string;
-};
-
-type ChatEntry = {
-  role: "user" | "assistant";
-  author: string;
-  content: string;
-};
-
-const tabs = [
-  { id: "tasks", label: "Tareas", icon: ListTodo },
-  { id: "memory", label: "Memoria", icon: Brain },
-  { id: "code", label: "Codigo", icon: Code2 },
-  { id: "logs", label: "Logs", icon: ScrollText },
-];
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -68,13 +30,15 @@ export function App() {
     {
       role: "assistant",
       author: "Airi",
-      content: "Lista para trabajar con areas, proyectos y chat mock.",
+      content: "Estoy lista. Dime que hacemos y uso el contexto actual.",
     },
   ]);
   const [draft, setDraft] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [avatarState, setAvatarState] = useState<AvatarState>("idle");
+  const [avatarState, setAvatarState] = useState<OverlayAvatarState>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [contextExpanded, setContextExpanded] = useState(false);
+  const [aiMode, setAiMode] = useState<AiMode>("auto");
 
   const selectedArea = useMemo(
     () => areas.find((area) => area.id === selectedAreaId) ?? null,
@@ -84,16 +48,20 @@ export function App() {
     () => projects.find((project) => project.id === selectedProjectId) ?? null,
     [projects, selectedProjectId],
   );
+  const lastResponse = useMemo(
+    () => [...messages].reverse().find((message) => message.role === "assistant") ?? null,
+    [messages],
+  );
 
   useEffect(() => {
     apiRequest<AreaResponse[]>("/areas")
       .then((nextAreas) => {
         setAreas(nextAreas);
         setSelectedAreaId((current) => current ?? nextAreas[0]?.id ?? null);
-        setAvatarState("success");
+        setError(null);
       })
       .catch(() => {
-        setError("No se pudieron cargar las areas.");
+        setError("No pude cargar areas desde el API mock.");
         setAvatarState("error");
       });
   }, []);
@@ -114,12 +82,19 @@ export function App() {
           }
           return nextProjects[0]?.id ?? null;
         });
+        setError(null);
       })
       .catch(() => {
-        setError("No se pudieron cargar los proyectos.");
+        setError("No pude cargar proyectos desde el API mock.");
         setAvatarState("error");
       });
   }, [selectedAreaId]);
+
+  useEffect(() => {
+    if (avatarState !== "success") return;
+    const timeoutId = window.setTimeout(() => setAvatarState("idle"), 2600);
+    return () => window.clearTimeout(timeoutId);
+  }, [avatarState]);
 
   async function handleCreateArea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,7 +113,7 @@ export function App() {
       setError(null);
       setAvatarState("success");
     } catch {
-      setError("No se pudo crear el area.");
+      setError("No pude crear el area.");
       setAvatarState("error");
     }
   }
@@ -160,7 +135,7 @@ export function App() {
       setError(null);
       setAvatarState("success");
     } catch {
-      setError("No se pudo crear el proyecto.");
+      setError("No pude crear el proyecto.");
       setAvatarState("error");
     }
   }
@@ -193,7 +168,7 @@ export function App() {
       ]);
       setAvatarState("success");
     } catch {
-      setError("No se pudo enviar el mensaje.");
+      setError("No pude contactar el API mock.");
       setMessages((current) => [
         ...current,
         { role: "assistant", author: "Airi", content: "No pude contactar el API mock." },
@@ -203,136 +178,31 @@ export function App() {
   }
 
   return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <Bot aria-hidden="true" />
-          <span>Airi</span>
-        </div>
-
-        <form className="inline-form dark" onSubmit={handleCreateArea}>
-          <input
-            aria-label="Nueva area"
-            onChange={(event) => setNewAreaName(event.target.value)}
-            placeholder="Nueva area"
-            value={newAreaName}
-          />
-          <button aria-label="Crear area" type="submit" title="Crear area">
-            <Plus aria-hidden="true" />
-          </button>
-        </form>
-
-        <nav className="area-list" aria-label="Areas">
-          {areas.map((area) => (
-            <button
-              className={`area-button ${area.id === selectedAreaId ? "active" : ""}`}
-              key={area.id}
-              onClick={() => setSelectedAreaId(area.id)}
-              type="button"
-            >
-              <span className="area-dot" style={{ background: area.color ?? "#94a3b8" }} />
-              {area.name}
-            </button>
-          ))}
-        </nav>
-      </aside>
-
-      <section className="workspace">
-        <header className="topbar">
-          <div className="context-stack">
-            <span>Area: {selectedArea?.name ?? "Sin area"}</span>
-            <span>Proyecto: {selectedProject?.name ?? "Sin proyecto"}</span>
-          </div>
-          <label>
-            Proyecto
-            <select
-              onChange={(event) => setSelectedProjectId(event.target.value || null)}
-              value={selectedProjectId ?? ""}
-            >
-              {projects.length === 0 ? <option value="">Sin proyectos</option> : null}
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className={`status-pill status-${avatarState}`}>{avatarState}</span>
-        </header>
-
-        <section className="main-grid">
-          <section className="chat-panel" aria-label="Chat">
-            <div className="panel-title split-title">
-              <span className="title-left">
-                <MessageSquare aria-hidden="true" />
-                <h1>Conversacion</h1>
-              </span>
-              <form className="inline-form" onSubmit={handleCreateProject}>
-                <input
-                  aria-label="Nuevo proyecto"
-                  disabled={!selectedAreaId}
-                  onChange={(event) => setNewProjectName(event.target.value)}
-                  placeholder="Nuevo proyecto"
-                  value={newProjectName}
-                />
-                <button disabled={!selectedAreaId} type="submit" title="Crear proyecto">
-                  <Plus aria-hidden="true" />
-                </button>
-              </form>
-            </div>
-
-            {error ? <div className="error-banner">{error}</div> : null}
-
-            <div className="message-list">
-              {messages.map((message, index) => (
-                <article className={`message ${message.role}`} key={`${message.role}-${index}`}>
-                  <strong>{message.author}</strong>
-                  <p>{message.content}</p>
-                </article>
-              ))}
-            </div>
-
-            <form className="composer" onSubmit={handleSendMessage}>
-              <input
-                aria-label="Mensaje"
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder="Escribe una instruccion para Airi..."
-                value={draft}
-              />
-              <button disabled={avatarState === "thinking"} type="submit">
-                Enviar
-              </button>
-            </form>
-          </section>
-
-          <aside className="avatar-panel" aria-label="Avatar 2D">
-            <div className={`avatar-face avatar-${avatarState}`}>
-              <span className="eye left" />
-              <span className="eye right" />
-              <span className="mouth" />
-            </div>
-            <strong>Avatar 2D</strong>
-            <span>Estado: {avatarState}</span>
-          </aside>
-        </section>
-
-        <section className="bottom-panel" aria-label="Panel inferior">
-          <div className="tabs">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button className="tab" key={tab.id} type="button" title={tab.label}>
-                  <Icon aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="tab-content">
-            <p>Panel preparado para tareas, memoria, codigo y logs. Contexto activo conectado al chat mock.</p>
-          </div>
-        </section>
-      </section>
-    </main>
+    <AiriOverlay
+      aiMode={aiMode}
+      areas={areas}
+      avatarState={avatarState}
+      contextExpanded={contextExpanded}
+      draft={draft}
+      error={error}
+      lastResponse={lastResponse}
+      newAreaName={newAreaName}
+      newProjectName={newProjectName}
+      onAiModeChange={setAiMode}
+      onAreaChange={setSelectedAreaId}
+      onCreateArea={handleCreateArea}
+      onCreateProject={handleCreateProject}
+      onDraftChange={setDraft}
+      onNewAreaNameChange={setNewAreaName}
+      onNewProjectNameChange={setNewProjectName}
+      onProjectChange={setSelectedProjectId}
+      onSendMessage={handleSendMessage}
+      onToggleContext={() => setContextExpanded((current) => !current)}
+      projects={projects}
+      selectedAreaId={selectedAreaId}
+      selectedAreaName={selectedArea?.name ?? "Sin area"}
+      selectedProjectId={selectedProjectId}
+      selectedProjectName={selectedProject?.name ?? "Sin proyecto"}
+    />
   );
 }
