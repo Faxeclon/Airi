@@ -1,0 +1,23 @@
+{
+  "name": "airi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first personal AI desktop app with memory, projects, avatar states, and safe coding orchestration.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev:desktop",
+    "dev:desktop": "npm --workspace @airi/desktop run dev",
+    "build:desktop": "npm --workspace @airi/desktop run build",
+    "tauri:dev": "npm --workspace @airi/desktop run tauri:dev",
+    "dev:api": "services\\api\\.venv\\Scripts\\python.exe -m uvicorn services.api.app.main:app --host 127.0.0.1 --port 8787",
+    "typecheck": "npm --workspaces --if-present run typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+
+

@@ -1,0 +1,26 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from services.api.app.routers import agent, areas, chat, coding, projects
+
+app = FastAPI(title="Airi API", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "airi-api"}
+
+
+app.include_router(areas.router)
+app.include_router(projects.router)
+app.include_router(chat.router)
+app.include_router(agent.router)
+app.include_router(coding.router)
