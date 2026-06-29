@@ -117,6 +117,16 @@ taskkill /PID <PID> /F
 
 If closing Tauri prints a Vite lifecycle message, it is not necessarily critical when the desktop window opened and ran correctly.
 
+
+## Local Development Storage
+
+In development, Airi uses local JSON storage by default.
+
+- Storage mode: `AIRI_STORAGE_MODE=json`
+- Local file: `services/api/data/airi-dev-store.json`
+- The file is created automatically with seed areas and projects when the API starts.
+- This JSON store is only for local development and is ignored by git.
+- Supabase Postgres remains the intended future storage backend.
 ## API Endpoints
 
 - `GET /health`
