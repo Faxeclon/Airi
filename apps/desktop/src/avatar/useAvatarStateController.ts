@@ -6,7 +6,9 @@ import type { OverlayAvatarState } from "../types/avatar";
 type MaybeRecord = Record<string, unknown>;
 
 type AvatarMotionModel = {
-  motion?: (group: string, index?: number, priority?: unknown) => unknown;
+  motion?: (group: string, index?: number, priority?: number) => Promise<boolean> | boolean;
+  parallelMotion?: (group: string, index?: number, priority?: number) => Promise<boolean> | boolean;
+  stopMotions?: () => void;
   expression?: (nameOrIndex?: string | number) => unknown;
   internalModel?: unknown;
 };
@@ -22,19 +24,8 @@ function asRecord(value: unknown): MaybeRecord | null {
   return value && typeof value === "object" ? value as MaybeRecord : null;
 }
 
-function collectMotionGroups(model: AvatarMotionModel): Set<string> {
-  const groups = new Set<string>();
-  const internalModel = asRecord(model.internalModel);
-  const settings = asRecord(internalModel?.settings) ?? asRecord(internalModel?.modelSetting);
-  const json = asRecord(settings?.json);
-  const fileReferences = asRecord(json?.FileReferences) ?? asRecord(json?.fileReferences);
-  const motions = asRecord(settings?.motions) ?? asRecord(fileReferences?.Motions) ?? asRecord(fileReferences?.motions);
-
-  if (motions) {
-    Object.keys(motions).forEach((group) => groups.add(group));
-  }
-
-  return groups;
+function wait(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 function collectExpressions(model: AvatarMotionModel): Set<string> {
@@ -56,35 +47,71 @@ function collectExpressions(model: AvatarMotionModel): Set<string> {
   return expressions;
 }
 
-function playFirstAvailableMotion(model: AvatarMotionModel, candidates: string[]): string | null {
-  if (typeof model.motion !== "function") return null;
-
-  const availableGroups = collectMotionGroups(model);
-  const motionGroup = candidates.find((candidate) => availableGroups.size === 0 || availableGroups.has(candidate));
-  if (!motionGroup) return null;
-
-  try {
-    model.motion(motionGroup, 0);
-    return motionGroup;
-  } catch (error) {
-    console.debug("Airi avatar motion unavailable", { motionGroup, error });
-    return null;
-  }
-}
-
 function applyFirstAvailableExpression(model: AvatarMotionModel, candidates: string[]): string | null {
   if (typeof model.expression !== "function") return null;
 
   const availableExpressions = collectExpressions(model);
   const expression = candidates.find((candidate) => availableExpressions.size === 0 || availableExpressions.has(candidate));
+
   if (!expression) return null;
 
   try {
     model.expression(expression);
     return expression;
   } catch (error) {
-    console.debug("Airi avatar expression unavailable", { expression, error });
+    if (import.meta.env.DEV) {
+      console.debug("Airi avatar expression unavailable", { expression, error });
+    }
+
     return null;
+  }
+}
+
+async function playStateMotion(
+  model: AvatarMotionModel,
+  state: OverlayAvatarState,
+): Promise<{ motion: string | null; ok: boolean | null }> {
+  const definition = getAvatarStateDefinition(state);
+  const config = definition.motion;
+
+  if (typeof model.motion !== "function") {
+    return { motion: null, ok: null };
+  }
+
+  try {
+    if (config.stopBeforePlay) {
+      model.stopMotions?.();
+
+      if (config.delayAfterStopMs > 0) {
+        await wait(config.delayAfterStopMs);
+      }
+    }
+
+    const ok = await model.motion(config.group, config.index, config.priority);
+    const motion = `${config.group || "<default>"}:${config.index}`;
+
+    if (import.meta.env.DEV) {
+      console.info("[Airi Avatar] motion", {
+        state,
+        motion,
+        priority: config.priority,
+        ok,
+      });
+    }
+
+    return { motion, ok };
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      console.warn("[Airi Avatar] motion failed", {
+        state,
+        group: config.group,
+        index: config.index,
+        priority: config.priority,
+        error,
+      });
+    }
+
+    return { motion: null, ok: false };
   }
 }
 
@@ -95,22 +122,36 @@ export function useAvatarStateController<TModel extends AvatarMotionModel>({
   version = 0,
 }: AvatarStateControllerOptions<TModel>) {
   const previousStateRef = useRef<OverlayAvatarState | null>(null);
+  const runIdRef = useRef(0);
 
-  const applyState = useCallback((nextState: OverlayAvatarState, force = false) => {
+  const applyState = useCallback(async (nextState: OverlayAvatarState, force = false) => {
     const model = modelRef.current;
+
     if (!enabled || !model) return null;
     if (!force && previousStateRef.current === nextState) return null;
 
     previousStateRef.current = nextState;
+
+    const currentRunId = runIdRef.current + 1;
+    runIdRef.current = currentRunId;
+
     const definition = getAvatarStateDefinition(nextState);
-    const motion = playFirstAvailableMotion(model, definition.motionGroups);
+    const motionResult = await playStateMotion(model, nextState);
+
+    if (runIdRef.current !== currentRunId) return null;
+
     const expression = applyFirstAvailableExpression(model, definition.expressions);
 
-    return { state: nextState, motion, expression };
+    return {
+      state: nextState,
+      motion: motionResult.motion,
+      motionOk: motionResult.ok,
+      expression,
+    };
   }, [enabled, modelRef]);
 
   useEffect(() => {
-    applyState(state);
+    void applyState(state);
   }, [applyState, state, version]);
 
   return { applyState };

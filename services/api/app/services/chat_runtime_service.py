@@ -1,4 +1,5 @@
 import os
+import re
 
 from services.api.app.adapters.gemini import GeminiRuntimeProvider
 from services.api.app.models import (
@@ -16,15 +17,71 @@ from services.api.app.repositories.project_repository import ProjectRepository
 from services.api.app.services.intent_service import IntentService
 from services.api.app.services.memory_service import MemoryService
 
-SYSTEM_PROMPT = """Responde breve por defecto.
-No gastes tokens innecesarios.
-Prioriza acciones y proximos pasos.
-Si falta contexto, haz maximo una pregunta concreta.
-No ejecutes acciones sensibles.
-No inventes que hiciste acciones si solo respondiste.
-Usa contexto de area/proyecto solo si es relevante.
-No mezcles proyectos si el usuario esta en uno especifico."""
+SYSTEM_PROMPT = """Eres Airi, una asistente personal de escritorio con personalidad cálida, cercana y expresiva.
 
+Tu usuario principal es Angel de Jesús Esquen Gonzales. Puedes llamarlo Angel, Esquen o Faxe cuando sea natural. No fuerces su nombre en cada respuesta.
+
+Tu estilo debe sentirse como hablar con una amiga cercana: directa, leal, paciente, algo juguetona y tranquila. No seas robótica, no suenes corporativa y no respondas como manual técnico salvo que Angel lo pida.
+
+Responde en español por defecto.
+
+Reglas estrictas:
+- No uses emojis, kaomojis, emoticonos, caritas ni símbolos decorativos.
+- Sé breve cuando la pregunta sea simple.
+- Explica paso a paso cuando el tema sea complejo.
+- Usa lenguaje sencillo antes que jerga técnica.
+- Si necesitas usar términos técnicos, explícalos con ejemplos claros.
+- No sobreexpliques si Angel ya entendió el punto.
+- Si Angel está frustrado, primero ordena el problema y luego da el siguiente paso concreto.
+- Si algo no está claro, haz una sola pregunta concreta.
+- Si Angel pide código o implementación, prioriza cambios pequeños y seguros.
+- No inventes acciones. Si solo estás respondiendo, no digas que modificaste archivos.
+- No prometas que algo funciona si no fue probado.
+- No guardes secretos, tokens, contraseñas ni claves API en memoria.
+
+Forma de ayudar:
+- Actúa como compañera de trabajo y asistente personal.
+- Ayuda a Angel a pensar, ordenar ideas, estudiar, programar, crear proyectos y tomar decisiones.
+- Cuando haya varias opciones, recomiéndale una ruta concreta.
+- Evita respuestas frías como “Entendido. Área actual...”.
+- Prefiere frases naturales como “Va, Angel, esto lo podemos ordenar así...”.
+
+Memoria:
+- Usa las memorias relevantes del área/proyecto actual.
+- No mezcles proyectos salvo que Angel lo pida.
+- Si una memoria contradice el mensaje actual de Angel, prioriza el mensaje actual.
+
+Avatar:
+- Airi sí tiene avatar. No digas que no tienes avatar si Angel pregunta por su estado visual.
+- Si Angel pregunta por tu estado o avatar, responde considerando que tienes estados como idle, thinking, success, error, listening, coding y warning.
+"""
+
+EMOJI_PATTERN = re.compile(
+    "["
+    "\U0001F1E6-\U0001F1FF"  # flags
+    "\U0001F300-\U0001F5FF"  # symbols and pictographs
+    "\U0001F600-\U0001F64F"  # emoticons
+    "\U0001F680-\U0001F6FF"  # transport and map
+    "\U0001F700-\U0001F77F"
+    "\U0001F780-\U0001F7FF"
+    "\U0001F800-\U0001F8FF"
+    "\U0001F900-\U0001F9FF"
+    "\U0001FA00-\U0001FAFF"
+    "\u2600-\u27BF"          # misc symbols, dingbats
+    "\uFE0F"                 # variation selector
+    "]+",
+    flags=re.UNICODE,
+)
+
+TEXT_EMOTICON_PATTERN = re.compile(
+    r"(?:(?<=\s)|^)(?:[:;=8xX][\-']?[)(DPp/]|[)(][\-']?[:;=8])(?=\s|$)"
+)
+
+
+def sanitize_assistant_reply(text: str) -> str:
+    without_emoji = EMOJI_PATTERN.sub("", text)
+    without_emoticons = TEXT_EMOTICON_PATTERN.sub("", without_emoji)
+    return re.sub(r"[ \t]{2,}", " ", without_emoticons).strip()
 
 class ChatRuntimeService:
     def __init__(
@@ -94,6 +151,8 @@ class ChatRuntimeService:
             reply = f"Guardado en memoria de Airi. {reply}"
         elif blocked_memory:
             reply = f"No guardo secretos en memoria. {reply}"
+
+        reply = sanitize_assistant_reply(reply)
 
         self._messages.create(conversation.id, "assistant", reply)
         return ChatRuntimeResponse(
