@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run dev:desktop",
+    "desktop": "npm run tauri:dev",
     "dev:desktop": "npm --workspace @airi/desktop run dev",
     "build:desktop": "npm --workspace @airi/desktop run build",
     "tauri:dev": "npm --workspace @airi/desktop run tauri:dev",
@@ -19,5 +20,3 @@
     "node": ">=20"
   }
 }
-
-

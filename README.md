@@ -78,29 +78,44 @@ copy .env.example .env
 
 ## Development
 
-Run the API from the repository root after creating the local Python environment:
+Run the local API from the repository root after creating the Python environment:
 
 ```bash
 npm run dev:api
 ```
 
-Run the desktop web shell:
+Run the web preview mode in Vite:
 
 ```bash
 npm run dev:desktop
 ```
 
-Default development entrypoint, currently equivalent to the desktop web shell:
+Run the desktop overlay mode with Tauri:
 
 ```bash
-npm run dev
+npm run desktop
 ```
 
-Run Tauri desktop:
+During development, use two terminals:
 
 ```bash
-npm run tauri:dev
+# Terminal 1
+npm run dev:api
+
+# Terminal 2
+npm run desktop
 ```
+
+`npm run tauri:dev` remains available and is equivalent to the desktop command.
+
+If port `5173` is occupied on Windows, find and stop the process:
+
+```bat
+netstat -ano | findstr :5173
+taskkill /PID <PID> /F
+```
+
+If closing Tauri prints a Vite lifecycle message, it is not necessarily critical when the desktop window opened and ran correctly.
 
 ## API Endpoints
 

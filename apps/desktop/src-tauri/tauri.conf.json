@@ -13,10 +13,15 @@
     "windows": [
       {
         "title": "Airi",
-        "width": 1280,
-        "height": 820,
-        "minWidth": 960,
-        "minHeight": 640
+        "width": 360,
+        "height": 560,
+        "minWidth": 320,
+        "minHeight": 460,
+        "resizable": true,
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": true,
+        "visible": true
       }
     ]
   },

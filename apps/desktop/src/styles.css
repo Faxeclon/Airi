@@ -401,8 +401,8 @@ input:disabled {
 
 @media (max-width: 640px) {
   .overlay-stage {
-    align-items: stretch;
-    padding: 14px;
+    align-items: flex-end;
+    padding: 10px;
   }
 
   .airi-overlay {
@@ -416,9 +416,18 @@ input:disabled {
   }
 
   .placeholder-avatar {
-    width: 104px;
-    height: 136px;
+    width: 92px;
+    height: 120px;
     transform: scale(0.86);
     transform-origin: bottom right;
+  }
+}
+@media (max-height: 520px) {
+  .avatar-widget {
+    display: none;
+  }
+
+  .airi-overlay {
+    grid-template-columns: 1fr;
   }
 }
