@@ -8,6 +8,7 @@ import type { AiMode, AreaResponse, ChatEntry, MemoryResponse, ProjectResponse }
 
 type AiriOverlayProps = {
   areas: AreaResponse[];
+  isSending: boolean;
   projects: ProjectResponse[];
   memories: MemoryResponse[];
   selectedAreaId: string | null;
@@ -41,6 +42,7 @@ type AiriOverlayProps = {
 
 export function AiriOverlay({
   areas,
+  isSending,
   projects,
   memories,
   selectedAreaId,
@@ -89,6 +91,7 @@ export function AiriOverlay({
           <QuickInput
             avatarState={avatarState}
             draft={draft}
+            isSending={isSending}
             onDraftChange={onDraftChange}
             onSubmit={onSendMessage}
           />

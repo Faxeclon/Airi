@@ -19,7 +19,11 @@ except ImportError as import_error:  # pragma: no cover - environment fallback
 else:
     SDK_IMPORT_ERROR = None
 
+CHAT_MAX_OUTPUT_TOKENS = 1024
+CHAT_TEMPERATURE = 0.55
 
+SUMMARY_MAX_OUTPUT_TOKENS = 180
+SUMMARY_TEMPERATURE = 0.2
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 
 
@@ -96,8 +100,8 @@ class GeminiRuntimeProvider(AIProviderAdapter):
                 contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,
-                    max_output_tokens=240,
-                    temperature=0.4,
+                    max_output_tokens=CHAT_MAX_OUTPUT_TOKENS,
+                    temperature=CHAT_TEMPERATURE,
                 ),
             )
             text = (getattr(response, "text", None) or "").strip()
@@ -129,7 +133,7 @@ class GeminiRuntimeProvider(AIProviderAdapter):
             response = self._client.models.generate_content(
                 model=self._model,
                 contents=f"Resume brevemente este texto:\n{text}",
-                config=types.GenerateContentConfig(max_output_tokens=120, temperature=0.2),
+                config=types.GenerateContentConfig(max_output_tokens=SUMMARY_MAX_OUTPUT_TOKENS, temperature=SUMMARY_TEMPERATURE),
             )
             self._clear_error()
             return {

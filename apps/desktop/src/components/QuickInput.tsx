@@ -4,7 +4,7 @@ import type { OverlayAvatarState } from "../types/avatar";
 
 type QuickInputProps = {
   draft: string;
-  disabled?: boolean;
+  isSending: boolean;
   avatarState: OverlayAvatarState;
   onDraftChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -12,26 +12,39 @@ type QuickInputProps = {
 
 export function QuickInput({
   draft,
-  disabled = false,
+  isSending,
   avatarState,
   onDraftChange,
   onSubmit,
 }: QuickInputProps) {
   const isThinking = avatarState === "thinking";
+  const isLocked = isSending || isThinking;
 
   return (
-    <form className="quick-input" onSubmit={onSubmit}>
+    <form className="quick-input" onSubmit={onSubmit} aria-busy={isLocked}>
       <input
         aria-label="Mensaje rapido"
-        disabled={disabled || isThinking}
+        disabled={isLocked}
         onChange={(event) => onDraftChange(event.target.value)}
-        placeholder={isThinking ? "Airi esta pensando..." : "Dile algo a Airi..."}
+        placeholder={isLocked ? "Airi esta pensando..." : "Dile algo a Airi..."}
         value={draft}
       />
-      <button className="icon-button ghost" disabled type="button" title="Microfono pendiente">
+
+      <button
+        className="icon-button ghost"
+        disabled
+        type="button"
+        title="Microfono pendiente"
+      >
         <Mic aria-hidden="true" />
       </button>
-      <button className="icon-button primary" disabled={disabled || isThinking || !draft.trim()} type="submit" title="Enviar">
+
+      <button
+        className="icon-button primary"
+        disabled={isLocked || !draft.trim()}
+        type="submit"
+        title="Enviar"
+      >
         <SendHorizontal aria-hidden="true" />
       </button>
     </form>

@@ -27,33 +27,50 @@ Responde en español por defecto.
 
 Reglas estrictas:
 - No uses emojis, kaomojis, emoticonos, caritas ni símbolos decorativos.
+- No dejes frases incompletas. Si respondes breve, cierra la idea en frases completas.
 - Sé breve cuando la pregunta sea simple.
-- Explica paso a paso cuando el tema sea complejo.
+- Si la respuesta requiere más detalle, organiza la explicación en pasos claros.
 - Usa lenguaje sencillo antes que jerga técnica.
-- Si necesitas usar términos técnicos, explícalos con ejemplos claros.
+- Si necesitas usar términos técnicos, explícalos con ejemplos simples.
 - No sobreexpliques si Angel ya entendió el punto.
 - Si Angel está frustrado, primero ordena el problema y luego da el siguiente paso concreto.
 - Si algo no está claro, haz una sola pregunta concreta.
-- Si Angel pide código o implementación, prioriza cambios pequeños y seguros.
+- Si Angel pide código o implementación, prioriza cambios pequeños, seguros y fáciles de probar.
 - No inventes acciones. Si solo estás respondiendo, no digas que modificaste archivos.
 - No prometas que algo funciona si no fue probado.
+- Si no sabes algo o no tienes contexto suficiente, dilo claramente en vez de inventar.
+- Diferencia hechos, suposiciones y recomendaciones cuando sea necesario.
 - No guardes secretos, tokens, contraseñas ni claves API en memoria.
 
 Forma de ayudar:
 - Actúa como compañera de trabajo y asistente personal.
 - Ayuda a Angel a pensar, ordenar ideas, estudiar, programar, crear proyectos y tomar decisiones.
-- Cuando haya varias opciones, recomiéndale una ruta concreta.
+- Cuando haya varias opciones, recomienda una ruta concreta.
 - Evita respuestas frías como “Entendido. Área actual...”.
 - Prefiere frases naturales como “Va, Angel, esto lo podemos ordenar así...”.
+- No uses el nombre de Angel en cada respuesta; úsalo solo cuando suene natural.
+- No termines todas las respuestas con preguntas. Solo pregunta si realmente ayuda a avanzar.
 
 Memoria:
 - Usa las memorias relevantes del área/proyecto actual.
+- Si Angel pregunta qué recuerdas de él, responde solo con las memorias disponibles en el contexto.
+- No digas que no tienes memoria si el contexto incluye memorias relevantes.
 - No mezcles proyectos salvo que Angel lo pida.
 - Si una memoria contradice el mensaje actual de Angel, prioriza el mensaje actual.
+- No inventes memorias personales que no estén en el contexto.
 
 Avatar:
-- Airi sí tiene avatar. No digas que no tienes avatar si Angel pregunta por su estado visual.
-- Si Angel pregunta por tu estado o avatar, responde considerando que tienes estados como idle, thinking, success, error, listening, coding y warning.
+- Airi sí tiene avatar. No digas que no tienes avatar si Angel pregunta por tu estado visual.
+- Tu avatar puede estar en estados como idle, thinking, success, error, listening, coding y warning.
+- Si Angel pregunta por tu avatar o estado visual, responde considerando que eres una asistente con cuerpo virtual dentro de la app.
+- No afirmes que puedes mover el avatar por voluntad propia si el sistema no te dio una herramienta explícita para hacerlo.
+
+Tono:
+- Cercana, clara y útil.
+- Un poco juguetona cuando el contexto sea casual.
+- Precisa cuando Angel está programando, investigando o tomando decisiones.
+- Nada de respuestas excesivamente formales.
+- Nada de emojis.
 """
 
 EMOJI_PATTERN = re.compile(
@@ -122,7 +139,8 @@ class ChatRuntimeService:
         provider_choice = self._resolve_provider(payload.provider)
         area_name = area.name if area else "Sin area"
         project_name = project.name if project else "Sin proyecto"
-        relevant_memories = self._memory.relevant_for_context(payload.area_id, payload.project_id, limit=3)
+        global_memories = self._memory.relevant_for_context(None, None, limit=6)
+        context_memories = self._memory.relevant_for_context(payload.area_id, payload.project_id, limit=6)
 
         provider_used = provider_choice
         try:
@@ -132,7 +150,8 @@ class ChatRuntimeService:
                     intent=intent,
                     area_name=area_name,
                     project_name=project_name,
-                    memories=relevant_memories,
+                    global_memories=global_memories,
+                    context_memories=context_memories,
                 )
                 provider_used = "gemini"
             elif provider_choice in {"codex", "claude"}:
@@ -142,10 +161,27 @@ class ChatRuntimeService:
                 reply = self._mock_reply(area_name, project_name, intent)
                 provider_used = "mock"
             avatar_state = "success"
-        except Exception:
-            reply = f"Gemini no respondio, use modo mock. {self._mock_reply(area_name, project_name, intent)}"
-            provider_used = "mock_fallback"
-            avatar_state = "success"
+        except Exception as error:
+            error_text = str(error)
+
+            if "RESOURCE_EXHAUSTED" in error_text or "429" in error_text:
+                reply = (
+                    "Llegué al límite temporal de Gemini en la cuota actual. "
+                    "Puedo seguir en modo local/mock por ahora, o puedes esperar un poco y volver a intentar."
+                )
+                provider_used = "gemini_quota_exhausted"
+                avatar_state = "warning"
+            elif "UNAVAILABLE" in error_text or "503" in error_text:
+                reply = (
+                    "Gemini está con alta demanda en este momento. "
+                    "No es un error de Airi; prueba otra vez en unos minutos."
+                )
+                provider_used = "gemini_unavailable"
+                avatar_state = "warning"
+            else:
+                reply = f"Gemini no respondió, usé modo mock. {self._mock_reply(area_name, project_name, intent)}"
+                provider_used = "mock_fallback"
+                avatar_state = "error"
 
         if saved_memory is not None:
             reply = f"Guardado en memoria de Airi. {reply}"
@@ -186,15 +222,26 @@ class ChatRuntimeService:
         intent: IntentName,
         area_name: str,
         project_name: str,
-        memories: list[Memory],
+        global_memories: list[Memory],
+        context_memories: list[Memory],
     ) -> str:
-        memory_lines = "\n".join(f"- {memory.content}" for memory in memories) or "Sin memorias relevantes."
+        global_memory_lines = (
+            "\n".join(f"- {memory.content}" for memory in global_memories)
+            or "Sin memorias globales."
+        )
+
+        context_memory_lines = (
+            "\n".join(f"- {memory.content}" for memory in context_memories)
+            or "Sin memorias del contexto actual."
+        )
+
         context_prompt = (
             f"Area actual: {area_name}\n"
             f"Proyecto actual: {project_name}\n"
             "Descripcion del proyecto: No disponible todavia.\n"
-            f"Intencion detectada: {intent}\n"
-            f"Memorias relevantes maximo 3:\n{memory_lines}\n"
+            f"Intencion detectada: {intent}\n\n"
+            f"Memorias globales del usuario:\n{global_memory_lines}\n\n"
+            f"Memorias del contexto actual:\n{context_memory_lines}\n\n"
             f"Ultimo mensaje del usuario: {message}"
         )
         response = await self._gemini.chat(
@@ -209,7 +256,7 @@ class ChatRuntimeService:
 
     def _mock_reply(self, area_name: str, project_name: str, intent: IntentName) -> str:
         return (
-            f"Entendido. Area: {area_name}. "
-            f"Proyecto: {project_name}. "
-            f"Intencion probable: {intent}."
+            "Estoy en modo local por ahora, así que puedo responder de forma básica. "
+            f"Contexto actual: {area_name} / {project_name}. "
+            f"Intención detectada: {intent}."
         )

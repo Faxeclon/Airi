@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AiriOverlay } from "./components/AiriOverlay";
 import type { OverlayAvatarState } from "./types/avatar";
@@ -51,6 +51,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [contextExpanded, setContextExpanded] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>("auto");
+  const [isSending, setIsSending] = useState(false);
+  const sendingRef = useRef(false);
 
   const selectedArea = useMemo(
     () => areas.find((area) => area.id === selectedAreaId) ?? null,
@@ -118,8 +120,14 @@ export function App() {
   }, [selectedAreaId, selectedProjectId]);
 
   useEffect(() => {
-    if (avatarState !== "success") return;
-    const timeoutId = window.setTimeout(() => setAvatarState("idle"), 2600);
+    const duration = TEMPORARY_AVATAR_STATE_DURATION_MS[avatarState];
+
+    if (!duration) return;
+
+    const timeoutId = window.setTimeout(() => {
+      setAvatarState("idle");
+    }, duration);
+
     return () => window.clearTimeout(timeoutId);
   }, [avatarState]);
 
@@ -207,9 +215,14 @@ export function App() {
 
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (sendingRef.current) return;
+
     const content = draft.trim();
     if (!content) return;
 
+    sendingRef.current = true;
+    setIsSending(true);
     setMessages((current) => [...current, { role: "user", author: "Tu", content }]);
     setDraft("");
     setAvatarState("thinking");
@@ -232,9 +245,11 @@ export function App() {
         ...current,
         { role: "assistant", author: "Airi", content: response.reply },
       ]);
+
       if (response.memory_saved) {
         loadMemories(selectedAreaId, selectedProjectId);
       }
+
       setAvatarState(response.avatar_state);
     } catch {
       setError("No pude contactar el API conversacional.");
@@ -243,6 +258,9 @@ export function App() {
         { role: "assistant", author: "Airi", content: "No pude contactar el API conversacional." },
       ]);
       setAvatarState("error");
+    } finally {
+      sendingRef.current = false;
+      setIsSending(false);
     }
   }
 
@@ -254,6 +272,7 @@ export function App() {
       contextExpanded={contextExpanded}
       draft={draft}
       error={error}
+      isSending={isSending}
       lastResponse={lastResponse}
       memories={memories}
       newAreaName={newAreaName}
