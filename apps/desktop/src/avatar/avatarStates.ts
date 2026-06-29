@@ -50,9 +50,9 @@ export const AVATAR_STATE_DEFINITIONS: Record<OverlayAvatarState, AvatarStateDef
     motion: {
       group: "",
       index: 3,
-      priority: 2,
-      stopBeforePlay: false,
-      delayAfterStopMs: 0,
+      priority: 3,
+      stopBeforePlay: true,
+      delayAfterStopMs: 100,
     },
     expressions: ["normal", "idle", "default"],
   },

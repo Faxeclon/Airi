@@ -23,6 +23,12 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+const TEMPORARY_AVATAR_STATE_DURATION_MS: Partial<Record<OverlayAvatarState, number>> = {
+  success: 2400,
+  error: 2600,
+  warning: 2600,
+};
+
 export function App() {
   const [areas, setAreas] = useState<AreaResponse[]>([]);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
