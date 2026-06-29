@@ -17,7 +17,16 @@ from services.api.app.storage.seed import build_seed_data
 
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
-REPO_ROOT = ROOT_DIR.parents[1]
+
+
+def find_repo_root(start: Path) -> Path:
+    for candidate in [start, *start.parents]:
+        if (candidate / "package.json").exists() and (candidate / "services").exists():
+            return candidate
+    return start.parents[1]
+
+
+REPO_ROOT = find_repo_root(ROOT_DIR)
 load_dotenv(REPO_ROOT / ".env")
 
 DATA_DIR = ROOT_DIR / "data"
@@ -82,3 +91,6 @@ def get_chat_mock_service() -> ChatMockService:
 
 def get_chat_runtime_service() -> ChatRuntimeService:
     return chat_runtime_service
+
+def get_gemini_runtime_provider() -> GeminiRuntimeProvider:
+    return gemini_runtime_provider

@@ -13,7 +13,7 @@
     "dev:desktop": "npm --workspace @airi/desktop run dev",
     "build:desktop": "npm --workspace @airi/desktop run build",
     "tauri:dev": "npm --workspace @airi/desktop run tauri:dev",
-    "dev:api": "services\\api\\.venv\\Scripts\\python.exe -m uvicorn services.api.app.main:app --host 127.0.0.1 --port 8787",
+    "dev:api": ".\\.venv\\Scripts\\python.exe -m uvicorn services.api.app.main:app --host 127.0.0.1 --port 8787",
     "typecheck": "npm --workspaces --if-present run typecheck"
   },
   "engines": {

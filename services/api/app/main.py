@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from services.api.app.routers import agent, areas, chat, coding, projects
+from services.api.app.routers import agent, areas, chat, coding, projects, providers
 
 app = FastAPI(title="Airi API", version="0.1.0")
 
@@ -24,3 +24,4 @@ app.include_router(projects.router)
 app.include_router(chat.router)
 app.include_router(agent.router)
 app.include_router(coding.router)
+app.include_router(providers.router)
