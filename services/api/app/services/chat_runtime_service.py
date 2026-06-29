@@ -1,0 +1,135 @@
+import os
+
+from services.api.app.adapters.gemini import GeminiRuntimeProvider
+from services.api.app.models import (
+    ChatMessage,
+    ChatRequest,
+    ChatRuntimeRequest,
+    ChatRuntimeResponse,
+    IntentName,
+)
+from services.api.app.repositories.area_repository import AreaRepository
+from services.api.app.repositories.conversation_repository import ConversationRepository
+from services.api.app.repositories.message_repository import MessageRepository
+from services.api.app.repositories.project_repository import ProjectRepository
+from services.api.app.services.intent_service import IntentService
+
+SYSTEM_PROMPT = """Responde breve por defecto.
+No gastes tokens innecesarios.
+Prioriza acciones y proximos pasos.
+Si falta contexto, haz maximo una pregunta concreta.
+No ejecutes acciones sensibles.
+No inventes que hiciste acciones si solo respondiste.
+Usa contexto de area/proyecto solo si es relevante.
+No mezcles proyectos si el usuario esta en uno especifico."""
+
+
+class ChatRuntimeService:
+    def __init__(
+        self,
+        area_repository: AreaRepository,
+        project_repository: ProjectRepository,
+        conversation_repository: ConversationRepository,
+        message_repository: MessageRepository,
+        intent_service: IntentService,
+        gemini_provider: GeminiRuntimeProvider,
+    ) -> None:
+        self._areas = area_repository
+        self._projects = project_repository
+        self._conversations = conversation_repository
+        self._messages = message_repository
+        self._intent = intent_service
+        self._gemini = gemini_provider
+        self._default_provider = os.getenv("AIRI_AI_PROVIDER", "mock").lower()
+
+    async def respond(self, payload: ChatRuntimeRequest) -> ChatRuntimeResponse:
+        area = self._areas.get(payload.area_id)
+        project = self._projects.get(payload.project_id)
+        intent = self._intent.classify(payload.message)
+        conversation = self._conversations.get_or_create(
+            payload.conversation_id,
+            payload.area_id,
+            payload.project_id,
+        )
+        self._messages.create(conversation.id, "user", payload.message)
+
+        provider_choice = self._resolve_provider(payload.provider)
+        area_name = area.name if area else "Sin area"
+        project_name = project.name if project else "Sin proyecto"
+
+        provider_used = provider_choice
+        try:
+            if provider_choice == "gemini":
+                reply = await self._reply_with_gemini(
+                    message=payload.message,
+                    intent=intent,
+                    area_name=area_name,
+                    project_name=project_name,
+                )
+                provider_used = "gemini"
+            elif provider_choice in {"codex", "claude"}:
+                reply = f"{provider_choice.title()} todavia no esta conectado. Use modo mock por ahora."
+                provider_used = "mock_future_provider"
+            else:
+                reply = self._mock_reply(area_name, project_name, intent)
+                provider_used = "mock"
+            avatar_state = "success"
+        except Exception:
+            reply = f"Gemini no respondio, use modo mock. {self._mock_reply(area_name, project_name, intent)}"
+            provider_used = "mock_fallback"
+            avatar_state = "success"
+
+        self._messages.create(conversation.id, "assistant", reply)
+        return ChatRuntimeResponse(
+            reply=reply,
+            conversation_id=conversation.id,
+            provider_used=provider_used,
+            intent=intent,
+            avatar_state=avatar_state,
+            area_id=area.id if area else payload.area_id,
+            area_name=area.name if area else None,
+            project_id=project.id if project else payload.project_id,
+            project_name=project.name if project else None,
+        )
+
+    def _resolve_provider(self, requested_provider: str) -> str:
+        if requested_provider == "auto":
+            if self._default_provider == "gemini" and self._gemini.is_available():
+                return "gemini"
+            return "mock"
+        if requested_provider == "gemini":
+            return "gemini"
+        if requested_provider in {"mock", "codex", "claude"}:
+            return requested_provider
+        return "mock"
+
+    async def _reply_with_gemini(
+        self,
+        message: str,
+        intent: IntentName,
+        area_name: str,
+        project_name: str,
+    ) -> str:
+        context_prompt = (
+            f"Area actual: {area_name}\n"
+            f"Proyecto actual: {project_name}\n"
+            "Descripcion del proyecto: No disponible todavia.\n"
+            f"Intencion detectada: {intent}\n"
+            f"Ultimo mensaje del usuario: {message}"
+        )
+        response = await self._gemini.chat(
+            ChatRequest(
+                messages=[
+                    ChatMessage(role="system", content=SYSTEM_PROMPT),
+                    ChatMessage(role="user", content=context_prompt),
+                ]
+            )
+        )
+        return response["content"]
+
+    def _mock_reply(self, area_name: str, project_name: str, intent: IntentName) -> str:
+        return (
+            f"Entendido. Area: {area_name}. "
+            f"Proyecto: {project_name}. "
+            f"Intencion probable: {intent}."
+        )

@@ -72,7 +72,7 @@ copy .env.example .env
 - `AIRI_API_PORT`: local API port, defaults to `8787`.
 - `AIRI_API_BASE_URL`: desktop-to-API URL.
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`: reserved for future Supabase integration.
-- `GEMINI_API_KEY`: reserved for future Gemini integration.
+- `GEMINI_API_KEY`: optional Gemini key for real conversational runtime.
 - `CODEX_CLI_PATH`, `CLAUDE_CODE_CLI_PATH`: reserved for future coding provider integrations.
 - `AIRI_CODING_SANDBOX_ROOT`: future isolated workspace root for safe coding runs.
 
@@ -127,6 +127,22 @@ In development, Airi uses local JSON storage by default.
 - The file is created automatically with seed areas and projects when the API starts.
 - This JSON store is only for local development and is ignored by git.
 - Supabase Postgres remains the intended future storage backend.
+
+## Gemini Runtime
+
+Airi can use Gemini for conversational responses through the current `google-genai` SDK, with mock fallback.
+
+Configuration lives in `.env` or process environment:
+
+- `AIRI_AI_PROVIDER=mock`: default local mock mode.
+- `AIRI_AI_PROVIDER=gemini`: auto mode prefers Gemini when `GEMINI_API_KEY` is available.
+- `GEMINI_API_KEY`: your Gemini API key. Never commit `.env`.
+- `GEMINI_MODEL=gemini-2.5-flash`: default model used when no model is provided.
+
+The desktop provider selector supports Auto, Gemini, and Mock. Codex and Claude are visible as future options only; they are not connected yet.
+
+If Gemini fails or no key is available for an explicit Gemini request, Airi falls back to mock and returns `provider_used=mock_fallback`.
+
 ## API Endpoints
 
 - `GET /health`
@@ -134,6 +150,7 @@ In development, Airi uses local JSON storage by default.
 - `POST /areas`
 - `GET /projects`
 - `POST /projects`
+- `POST /chat`
 - `POST /chat/mock`
 - `POST /agent/intent/mock`
 - `POST /coding/run/mock`

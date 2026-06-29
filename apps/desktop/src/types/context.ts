@@ -14,17 +14,18 @@ export type ProjectResponse = {
 };
 
 export type IntentName = "task" | "coding" | "idea" | "organize" | "chat";
-export type AiMode = "auto" | "gemini" | "codex" | "claude";
+export type AiMode = "auto" | "gemini" | "mock" | "codex" | "claude";
 
-export type ChatMockResponse = {
-  provider: string;
+export type ChatRuntimeResponse = {
   reply: string;
+  conversation_id: string;
+  provider_used: string;
   intent: IntentName;
+  avatar_state: "success" | "error";
   area_id?: string | null;
   area_name?: string | null;
   project_id?: string | null;
   project_name?: string | null;
-  conversation_id: string;
 };
 
 export type ChatEntry = {

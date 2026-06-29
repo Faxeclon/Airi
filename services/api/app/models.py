@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 ProjectStatus = Literal["active", "paused", "archived"]
 MessageRole = Literal["system", "user", "assistant", "tool"]
 IntentName = Literal["task", "coding", "idea", "organize", "chat"]
+ChatProvider = Literal["auto", "mock", "gemini", "codex", "claude"]
+AvatarFinalState = Literal["success", "error"]
 
 
 class Area(BaseModel):
@@ -88,6 +90,26 @@ class ChatMockResponse(BaseModel):
     project_id: str | None = None
     project_name: str | None = None
     conversation_id: str
+
+
+class ChatRuntimeRequest(BaseModel):
+    message: str
+    area_id: str | None = None
+    project_id: str | None = None
+    conversation_id: str | None = None
+    provider: ChatProvider = "auto"
+
+
+class ChatRuntimeResponse(BaseModel):
+    reply: str
+    conversation_id: str
+    provider_used: str
+    intent: IntentName
+    avatar_state: AvatarFinalState
+    area_id: str | None = None
+    area_name: str | None = None
+    project_id: str | None = None
+    project_name: str | None = None
 
 
 class ChatRequest(BaseModel):

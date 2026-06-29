@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { AiriOverlay } from "./components/AiriOverlay";
 import type { OverlayAvatarState } from "./types/avatar";
-import type { AiMode, AreaResponse, ChatEntry, ChatMockResponse, ProjectResponse } from "./types/context";
+import type { AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, ProjectResponse } from "./types/context";
 
 const API_BASE_URL = import.meta.env.VITE_AIRI_API_BASE_URL ?? "http://127.0.0.1:8787";
 
@@ -151,13 +151,14 @@ export function App() {
     setError(null);
 
     try {
-      const response = await apiRequest<ChatMockResponse>("/chat/mock", {
+      const response = await apiRequest<ChatRuntimeResponse>("/chat", {
         method: "POST",
         body: JSON.stringify({
           message: content,
           area_id: selectedAreaId,
           project_id: selectedProjectId,
           conversation_id: conversationId,
+          provider: aiMode,
         }),
       });
 
@@ -166,12 +167,12 @@ export function App() {
         ...current,
         { role: "assistant", author: "Airi", content: response.reply },
       ]);
-      setAvatarState("success");
+      setAvatarState(response.avatar_state);
     } catch {
-      setError("No pude contactar el API mock.");
+      setError("No pude contactar el API conversacional.");
       setMessages((current) => [
         ...current,
-        { role: "assistant", author: "Airi", content: "No pude contactar el API mock." },
+        { role: "assistant", author: "Airi", content: "No pude contactar el API conversacional." },
       ]);
       setAvatarState("error");
     }

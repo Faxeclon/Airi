@@ -1,10 +1,14 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+from services.api.app.adapters.gemini import GeminiRuntimeProvider
 from services.api.app.repositories.area_repository import AreaRepository
 from services.api.app.repositories.conversation_repository import ConversationRepository
 from services.api.app.repositories.message_repository import MessageRepository
 from services.api.app.repositories.project_repository import ProjectRepository
+from services.api.app.services.chat_runtime_service import ChatRuntimeService
 from services.api.app.services.chat_service import ChatMockService
 from services.api.app.services.intent_service import IntentService
 from services.api.app.storage.base import StorageService
@@ -13,6 +17,9 @@ from services.api.app.storage.seed import build_seed_data
 
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = ROOT_DIR.parents[1]
+load_dotenv(REPO_ROOT / ".env")
+
 DATA_DIR = ROOT_DIR / "data"
 DEV_STORE_PATH = DATA_DIR / "airi-dev-store.json"
 
@@ -27,12 +34,21 @@ project_repository = ProjectRepository(storage_service)
 conversation_repository = ConversationRepository(storage_service)
 message_repository = MessageRepository(storage_service)
 intent_service = IntentService()
+gemini_runtime_provider = GeminiRuntimeProvider()
 chat_mock_service = ChatMockService(
     area_repository,
     project_repository,
     conversation_repository,
     message_repository,
     intent_service,
+)
+chat_runtime_service = ChatRuntimeService(
+    area_repository,
+    project_repository,
+    conversation_repository,
+    message_repository,
+    intent_service,
+    gemini_runtime_provider,
 )
 
 
@@ -62,3 +78,7 @@ def get_intent_service() -> IntentService:
 
 def get_chat_mock_service() -> ChatMockService:
     return chat_mock_service
+
+
+def get_chat_runtime_service() -> ChatRuntimeService:
+    return chat_runtime_service
