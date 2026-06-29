@@ -68,7 +68,7 @@ export function ContextPanel({
       </button>
 
       {expanded ? (
-        <div className="context-drawer">
+        <div className="context-drawer context-content">
           <div className="context-grid">
             <label>
               Area
@@ -170,3 +170,4 @@ export function ContextPanel({
     </section>
   );
 }
+

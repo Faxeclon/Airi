@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+﻿import { ChevronDown } from "lucide-react";
 import type { ChatEntry } from "../types/context";
 
 type LastResponseProps = {
@@ -9,7 +9,7 @@ type LastResponseProps = {
 
 export function LastResponse({ lastResponse, status, error }: LastResponseProps) {
   return (
-    <section className="last-response" aria-label="Ultima respuesta">
+    <section className="last-response response-card" aria-label="Ultima respuesta">
       <div className="response-meta">
         <span>Estado: {status}</span>
         <button type="button">Ver historial <ChevronDown aria-hidden="true" /></button>

@@ -1,5 +1,4 @@
-﻿import { useState } from "react";
-import type { OverlayAvatarState } from "../types/avatar";
+﻿import type { OverlayAvatarState } from "../types/avatar";
 import { Live2DAvatar } from "./Live2DAvatar";
 
 type AvatarWidgetProps = {
@@ -30,15 +29,9 @@ export function PlaceholderAvatar({ state }: AvatarWidgetProps) {
 }
 
 export function AvatarWidget({ state }: AvatarWidgetProps) {
-  const [live2dFailed, setLive2dFailed] = useState(false);
-
   return (
     <section className="avatar-widget" aria-label="Avatar de Airi">
-      {live2dFailed ? (
-        <PlaceholderAvatar state={state} />
-      ) : (
-        <Live2DAvatar state={state} onLoadError={() => setLive2dFailed(true)} />
-      )}
+      <Live2DAvatar state={state} />
       <div className="avatar-caption">
         <strong>Airi</strong>
         <span>{state}</span>
@@ -47,4 +40,4 @@ export function AvatarWidget({ state }: AvatarWidgetProps) {
   );
 }
 
-// TODO: Replace PlaceholderAvatar fallback with AnimatedSpriteAvatar if Live2D is unavailable.
+// PlaceholderAvatar stays available as a local fallback while the Live2D engine matures.

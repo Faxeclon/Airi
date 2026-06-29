@@ -16,7 +16,8 @@
     "lucide-react": "^0.468.0",
     "pixi.js": "^8.19.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "untitled-pixi-live2d-engine": "^1.2.2"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
