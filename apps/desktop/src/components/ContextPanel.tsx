@@ -1,4 +1,4 @@
-﻿import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
+import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { SUPPORTED_AVATAR_STATES } from "../avatar/avatarStates";
 import type { OverlayAvatarState } from "../types/avatar";
@@ -9,6 +9,7 @@ type ContextPanelProps = {
   areas: AreaResponse[];
   projects: ProjectResponse[];
   memories: MemoryResponse[];
+  globalMemories: MemoryResponse[];
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -17,6 +18,7 @@ type ContextPanelProps = {
   newAreaName: string;
   newProjectName: string;
   newMemoryContent: string;
+  newGlobalMemoryContent: string;
   onToggle: () => void;
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
@@ -25,10 +27,13 @@ type ContextPanelProps = {
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
   onNewMemoryContentChange: (value: string) => void;
+  onNewGlobalMemoryContentChange: (value: string) => void;
   onCreateArea: (event: FormEvent<HTMLFormElement>) => void;
   onCreateProject: (event: FormEvent<HTMLFormElement>) => void;
   onCreateMemory: (event: FormEvent<HTMLFormElement>) => void;
+  onCreateGlobalMemory: (event: FormEvent<HTMLFormElement>) => void;
   onDeleteMemory: (memoryId: string) => void;
+  onDeleteGlobalMemory: (memoryId: string) => void;
 };
 
 const tabs = [
@@ -43,6 +48,7 @@ export function ContextPanel({
   areas,
   projects,
   memories,
+  globalMemories,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -51,6 +57,7 @@ export function ContextPanel({
   newAreaName,
   newProjectName,
   newMemoryContent,
+  newGlobalMemoryContent,
   onToggle,
   onAreaChange,
   onProjectChange,
@@ -59,10 +66,13 @@ export function ContextPanel({
   onNewAreaNameChange,
   onNewProjectNameChange,
   onNewMemoryContentChange,
+  onNewGlobalMemoryContentChange,
   onCreateArea,
   onCreateProject,
   onCreateMemory,
+  onCreateGlobalMemory,
   onDeleteMemory,
+  onDeleteGlobalMemory,
 }: ContextPanelProps) {
   return (
     <section className={`context-panel ${expanded ? "expanded" : ""}`} aria-label="Contexto de Airi">
@@ -131,25 +141,57 @@ export function ContextPanel({
             </section>
           ) : null}
 
-          <section className="memory-box" aria-label="Memorias recientes">
-            <div className="memory-title">Memoria local</div>
-            <form className="mini-form" onSubmit={onCreateMemory}>
+          <section className="memory-box" aria-label="Memorias globales">
+            <div>
+              <div className="memory-title">Memoria global</div>
+              <p className="memory-copy">Datos y preferencias generales de Angel/Faxe.</p>
+            </div>
+            <form className="mini-form" onSubmit={onCreateGlobalMemory}>
               <input
-                aria-label="Nueva memoria"
-                onChange={(event) => onNewMemoryContentChange(event.target.value)}
-                placeholder="Guardar una nota..."
-                value={newMemoryContent}
+                aria-label="Nueva memoria global"
+                onChange={(event) => onNewGlobalMemoryContentChange(event.target.value)}
+                placeholder="Guardar preferencia global..."
+                value={newGlobalMemoryContent}
               />
-              <button className="icon-button primary" type="submit" title="Guardar memoria">
+              <button className="icon-button primary" type="submit" title="Guardar memoria global">
                 <Plus aria-hidden="true" />
               </button>
             </form>
             <div className="memory-list">
-              {memories.length === 0 ? <span className="empty-memory">Sin memorias todavia.</span> : null}
+              {globalMemories.length === 0 ? <span className="empty-memory">Sin memorias globales todavia.</span> : null}
+              {globalMemories.map((memory) => (
+                <article className="memory-item" key={memory.id}>
+                  <p>{memory.content}</p>
+                  <button type="button" title="Eliminar memoria global" onClick={() => onDeleteGlobalMemory(memory.id)}>
+                    <Trash2 aria-hidden="true" />
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="memory-box" aria-label="Memorias del contexto actual">
+            <div>
+              <div className="memory-title">Memoria del contexto</div>
+              <p className="memory-copy">Notas del area/proyecto actual.</p>
+            </div>
+            <form className="mini-form" onSubmit={onCreateMemory}>
+              <input
+                aria-label="Nueva memoria del contexto"
+                onChange={(event) => onNewMemoryContentChange(event.target.value)}
+                placeholder="Guardar nota del contexto..."
+                value={newMemoryContent}
+              />
+              <button className="icon-button primary" type="submit" title="Guardar memoria del contexto">
+                <Plus aria-hidden="true" />
+              </button>
+            </form>
+            <div className="memory-list">
+              {memories.length === 0 ? <span className="empty-memory">Sin memorias del contexto actual.</span> : null}
               {memories.map((memory) => (
                 <article className="memory-item" key={memory.id}>
                   <p>{memory.content}</p>
-                  <button type="button" title="Eliminar memoria" onClick={() => onDeleteMemory(memory.id)}>
+                  <button type="button" title="Eliminar memoria del contexto" onClick={() => onDeleteMemory(memory.id)}>
                     <Trash2 aria-hidden="true" />
                   </button>
                 </article>

@@ -793,6 +793,13 @@ button {
   font-weight: 800;
 }
 
+.memory-copy {
+  margin: 3px 0 0;
+  color: #7c8ca5;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
 .create-context-details summary {
   cursor: pointer;
   color: #a5b4fc;

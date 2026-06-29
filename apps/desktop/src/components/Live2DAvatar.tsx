@@ -40,7 +40,7 @@ type Live2DModelLike = PIXIType.Container & {
   scale: { x?: number; y?: number; set: (x: number, y?: number) => void };
   getBounds?: () => BoundsLike;
   getLocalBounds?: () => BoundsLike;
-  motion?: (group: string, index?: number, priority?: unknown) => unknown;
+  motion?: (group: string, index?: number, priority?: number) => Promise<boolean> | boolean;
   expression?: (nameOrIndex?: string | number) => unknown;
   internalModel?: unknown;
   destroy: (options?: { children?: boolean; texture?: boolean; baseTexture?: boolean }) => void;

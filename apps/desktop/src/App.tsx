@@ -33,11 +33,13 @@ export function App() {
   const [areas, setAreas] = useState<AreaResponse[]>([]);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [memories, setMemories] = useState<MemoryResponse[]>([]);
+  const [globalMemories, setGlobalMemories] = useState<MemoryResponse[]>([]);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [newAreaName, setNewAreaName] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
   const [newMemoryContent, setNewMemoryContent] = useState("");
+  const [newGlobalMemoryContent, setNewGlobalMemoryContent] = useState("");
   const [messages, setMessages] = useState<ChatEntry[]>([
     {
       role: "assistant",
@@ -67,17 +69,36 @@ export function App() {
     [messages],
   );
 
+  function loadGlobalMemories() {
+    apiRequest<MemoryResponse[]>("/memories")
+      .then((nextMemories) => {
+        setGlobalMemories(
+          nextMemories
+            .filter((memory) => memory.area_id == null && memory.project_id == null)
+            .slice(0, 5),
+        );
+      })
+      .catch(() => setError("No pude cargar memorias globales."));
+  }
+
   function loadMemories(areaId: string | null, projectId: string | null) {
     const params = new URLSearchParams();
     if (areaId) params.set("area_id", areaId);
     if (projectId) params.set("project_id", projectId);
     const query = params.toString();
     apiRequest<MemoryResponse[]>(`/memories${query ? `?${query}` : ""}`)
-      .then((nextMemories) => setMemories(nextMemories.slice(0, 5)))
+      .then((nextMemories) => {
+        setMemories(
+          nextMemories
+            .filter((memory) => memory.area_id != null || memory.project_id != null)
+            .slice(0, 5),
+        );
+      })
       .catch(() => setError("No pude cargar memorias."));
   }
 
   useEffect(() => {
+    loadGlobalMemories();
     apiRequest<AreaResponse[]>("/areas")
       .then((nextAreas) => {
         setAreas(nextAreas);
@@ -213,6 +234,46 @@ export function App() {
     }
   }
 
+  async function handleCreateGlobalMemory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = newGlobalMemoryContent.trim();
+    if (!content) return;
+
+    try {
+      setAvatarState("thinking");
+      const memory = await apiRequest<MemoryResponse>("/memories", {
+        method: "POST",
+        body: JSON.stringify({
+          content,
+          area_id: null,
+          project_id: null,
+          type: "preference",
+          importance: "medium",
+          tags: ["global"],
+        }),
+      });
+      setGlobalMemories((current) => [memory, ...current].slice(0, 5));
+      setNewGlobalMemoryContent("");
+      setError(null);
+      setAvatarState("success");
+      loadGlobalMemories();
+    } catch {
+      setError("No pude guardar esa memoria global.");
+      setAvatarState("error");
+    }
+  }
+
+  async function handleDeleteGlobalMemory(memoryId: string) {
+    try {
+      await apiRequest<void>(`/memories/${memoryId}`, { method: "DELETE" });
+      setGlobalMemories((current) => current.filter((memory) => memory.id !== memoryId));
+      loadGlobalMemories();
+    } catch {
+      setError("No pude eliminar esa memoria global.");
+      setAvatarState("error");
+    }
+  }
+
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -272,21 +333,26 @@ export function App() {
       contextExpanded={contextExpanded}
       draft={draft}
       error={error}
+      globalMemories={globalMemories}
       isSending={isSending}
       lastResponse={lastResponse}
       memories={memories}
       newAreaName={newAreaName}
+      newGlobalMemoryContent={newGlobalMemoryContent}
       newMemoryContent={newMemoryContent}
       newProjectName={newProjectName}
       onAiModeChange={setAiMode}
       onAvatarStatePreview={setAvatarState}
       onAreaChange={setSelectedAreaId}
       onCreateArea={handleCreateArea}
+      onCreateGlobalMemory={handleCreateGlobalMemory}
       onCreateMemory={handleCreateMemory}
       onCreateProject={handleCreateProject}
+      onDeleteGlobalMemory={handleDeleteGlobalMemory}
       onDeleteMemory={handleDeleteMemory}
       onDraftChange={setDraft}
       onNewAreaNameChange={setNewAreaName}
+      onNewGlobalMemoryContentChange={setNewGlobalMemoryContent}
       onNewMemoryContentChange={setNewMemoryContent}
       onNewProjectNameChange={setNewProjectName}
       onProjectChange={setSelectedProjectId}

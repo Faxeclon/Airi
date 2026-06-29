@@ -11,6 +11,7 @@ type AiriOverlayProps = {
   isSending: boolean;
   projects: ProjectResponse[];
   memories: MemoryResponse[];
+  globalMemories: MemoryResponse[];
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -19,6 +20,7 @@ type AiriOverlayProps = {
   newAreaName: string;
   newProjectName: string;
   newMemoryContent: string;
+  newGlobalMemoryContent: string;
   draft: string;
   lastResponse: ChatEntry | null;
   avatarState: OverlayAvatarState;
@@ -32,11 +34,14 @@ type AiriOverlayProps = {
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
   onNewMemoryContentChange: (value: string) => void;
+  onNewGlobalMemoryContentChange: (value: string) => void;
   onDraftChange: (value: string) => void;
   onCreateArea: (event: FormEvent<HTMLFormElement>) => void;
   onCreateProject: (event: FormEvent<HTMLFormElement>) => void;
   onCreateMemory: (event: FormEvent<HTMLFormElement>) => void;
+  onCreateGlobalMemory: (event: FormEvent<HTMLFormElement>) => void;
   onDeleteMemory: (memoryId: string) => void;
+  onDeleteGlobalMemory: (memoryId: string) => void;
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
 };
 
@@ -45,6 +50,7 @@ export function AiriOverlay({
   isSending,
   projects,
   memories,
+  globalMemories,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -53,6 +59,7 @@ export function AiriOverlay({
   newAreaName,
   newProjectName,
   newMemoryContent,
+  newGlobalMemoryContent,
   draft,
   lastResponse,
   avatarState,
@@ -66,11 +73,14 @@ export function AiriOverlay({
   onNewAreaNameChange,
   onNewProjectNameChange,
   onNewMemoryContentChange,
+  onNewGlobalMemoryContentChange,
   onDraftChange,
   onCreateArea,
   onCreateProject,
   onCreateMemory,
+  onCreateGlobalMemory,
   onDeleteMemory,
+  onDeleteGlobalMemory,
   onSendMessage,
 }: AiriOverlayProps) {
   return (
@@ -100,18 +110,23 @@ export function AiriOverlay({
             aiMode={aiMode}
             areas={areas}
             expanded={contextExpanded}
+            globalMemories={globalMemories}
             memories={memories}
             newAreaName={newAreaName}
+            newGlobalMemoryContent={newGlobalMemoryContent}
             newMemoryContent={newMemoryContent}
             newProjectName={newProjectName}
             onAiModeChange={onAiModeChange}
             onAvatarStatePreview={onAvatarStatePreview}
             onAreaChange={onAreaChange}
             onCreateArea={onCreateArea}
+            onCreateGlobalMemory={onCreateGlobalMemory}
             onCreateMemory={onCreateMemory}
             onCreateProject={onCreateProject}
+            onDeleteGlobalMemory={onDeleteGlobalMemory}
             onDeleteMemory={onDeleteMemory}
             onNewAreaNameChange={onNewAreaNameChange}
+            onNewGlobalMemoryContentChange={onNewGlobalMemoryContentChange}
             onNewMemoryContentChange={onNewMemoryContentChange}
             onNewProjectNameChange={onNewProjectNameChange}
             onProjectChange={onProjectChange}
