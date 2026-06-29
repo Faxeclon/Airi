@@ -4,11 +4,12 @@ import { ContextPanel } from "./ContextPanel";
 import { LastResponse } from "./LastResponse";
 import { QuickInput } from "./QuickInput";
 import type { OverlayAvatarState } from "../types/avatar";
-import type { AiMode, AreaResponse, ChatEntry, ProjectResponse } from "../types/context";
+import type { AiMode, AreaResponse, ChatEntry, MemoryResponse, ProjectResponse } from "../types/context";
 
 type AiriOverlayProps = {
   areas: AreaResponse[];
   projects: ProjectResponse[];
+  memories: MemoryResponse[];
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -16,6 +17,7 @@ type AiriOverlayProps = {
   aiMode: AiMode;
   newAreaName: string;
   newProjectName: string;
+  newMemoryContent: string;
   draft: string;
   lastResponse: ChatEntry | null;
   avatarState: OverlayAvatarState;
@@ -27,15 +29,19 @@ type AiriOverlayProps = {
   onAiModeChange: (mode: AiMode) => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
+  onNewMemoryContentChange: (value: string) => void;
   onDraftChange: (value: string) => void;
   onCreateArea: (event: FormEvent<HTMLFormElement>) => void;
   onCreateProject: (event: FormEvent<HTMLFormElement>) => void;
+  onCreateMemory: (event: FormEvent<HTMLFormElement>) => void;
+  onDeleteMemory: (memoryId: string) => void;
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
 };
 
 export function AiriOverlay({
   areas,
   projects,
+  memories,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -43,6 +49,7 @@ export function AiriOverlay({
   aiMode,
   newAreaName,
   newProjectName,
+  newMemoryContent,
   draft,
   lastResponse,
   avatarState,
@@ -54,9 +61,12 @@ export function AiriOverlay({
   onAiModeChange,
   onNewAreaNameChange,
   onNewProjectNameChange,
+  onNewMemoryContentChange,
   onDraftChange,
   onCreateArea,
   onCreateProject,
+  onCreateMemory,
+  onDeleteMemory,
   onSendMessage,
 }: AiriOverlayProps) {
   return (
@@ -67,7 +77,7 @@ export function AiriOverlay({
           <div className="overlay-header">
             <div>
               <strong>Airi</strong>
-              <span>{selectedAreaName} · {selectedProjectName}</span>
+              <span>{selectedAreaName} / {selectedProjectName}</span>
             </div>
             <span className={`state-chip state-${avatarState}`}>{avatarState}</span>
           </div>
@@ -85,13 +95,18 @@ export function AiriOverlay({
             aiMode={aiMode}
             areas={areas}
             expanded={contextExpanded}
+            memories={memories}
             newAreaName={newAreaName}
+            newMemoryContent={newMemoryContent}
             newProjectName={newProjectName}
             onAiModeChange={onAiModeChange}
             onAreaChange={onAreaChange}
             onCreateArea={onCreateArea}
+            onCreateMemory={onCreateMemory}
             onCreateProject={onCreateProject}
+            onDeleteMemory={onDeleteMemory}
             onNewAreaNameChange={onNewAreaNameChange}
+            onNewMemoryContentChange={onNewMemoryContentChange}
             onNewProjectNameChange={onNewProjectNameChange}
             onProjectChange={onProjectChange}
             onToggle={onToggleContext}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { AiriOverlay } from "./components/AiriOverlay";
 import type { OverlayAvatarState } from "./types/avatar";
-import type { AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, ProjectResponse } from "./types/context";
+import type { AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, MemoryResponse, ProjectResponse } from "./types/context";
 
 const API_BASE_URL = import.meta.env.VITE_AIRI_API_BASE_URL ?? "http://127.0.0.1:8787";
 
@@ -16,16 +16,22 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`API error ${response.status}`);
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return response.json() as Promise<T>;
 }
 
 export function App() {
   const [areas, setAreas] = useState<AreaResponse[]>([]);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
+  const [memories, setMemories] = useState<MemoryResponse[]>([]);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [newAreaName, setNewAreaName] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
+  const [newMemoryContent, setNewMemoryContent] = useState("");
   const [messages, setMessages] = useState<ChatEntry[]>([
     {
       role: "assistant",
@@ -53,6 +59,16 @@ export function App() {
     [messages],
   );
 
+  function loadMemories(areaId: string | null, projectId: string | null) {
+    const params = new URLSearchParams();
+    if (areaId) params.set("area_id", areaId);
+    if (projectId) params.set("project_id", projectId);
+    const query = params.toString();
+    apiRequest<MemoryResponse[]>(`/memories${query ? `?${query}` : ""}`)
+      .then((nextMemories) => setMemories(nextMemories.slice(0, 5)))
+      .catch(() => setError("No pude cargar memorias."));
+  }
+
   useEffect(() => {
     apiRequest<AreaResponse[]>("/areas")
       .then((nextAreas) => {
@@ -70,6 +86,7 @@ export function App() {
     if (!selectedAreaId) {
       setProjects([]);
       setSelectedProjectId(null);
+      setMemories([]);
       return;
     }
 
@@ -89,6 +106,10 @@ export function App() {
         setAvatarState("error");
       });
   }, [selectedAreaId]);
+
+  useEffect(() => {
+    loadMemories(selectedAreaId, selectedProjectId);
+  }, [selectedAreaId, selectedProjectId]);
 
   useEffect(() => {
     if (avatarState !== "success") return;
@@ -140,6 +161,44 @@ export function App() {
     }
   }
 
+  async function handleCreateMemory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = newMemoryContent.trim();
+    if (!content) return;
+
+    try {
+      setAvatarState("thinking");
+      const memory = await apiRequest<MemoryResponse>("/memories", {
+        method: "POST",
+        body: JSON.stringify({
+          content,
+          area_id: selectedAreaId,
+          project_id: selectedProjectId,
+          type: "note",
+          importance: "medium",
+          tags: [],
+        }),
+      });
+      setMemories((current) => [memory, ...current].slice(0, 5));
+      setNewMemoryContent("");
+      setError(null);
+      setAvatarState("success");
+    } catch {
+      setError("No pude guardar esa memoria.");
+      setAvatarState("error");
+    }
+  }
+
+  async function handleDeleteMemory(memoryId: string) {
+    try {
+      await apiRequest<void>(`/memories/${memoryId}`, { method: "DELETE" });
+      setMemories((current) => current.filter((memory) => memory.id !== memoryId));
+    } catch {
+      setError("No pude eliminar esa memoria.");
+      setAvatarState("error");
+    }
+  }
+
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
@@ -167,6 +226,9 @@ export function App() {
         ...current,
         { role: "assistant", author: "Airi", content: response.reply },
       ]);
+      if (response.memory_saved) {
+        loadMemories(selectedAreaId, selectedProjectId);
+      }
       setAvatarState(response.avatar_state);
     } catch {
       setError("No pude contactar el API conversacional.");
@@ -187,14 +249,19 @@ export function App() {
       draft={draft}
       error={error}
       lastResponse={lastResponse}
+      memories={memories}
       newAreaName={newAreaName}
+      newMemoryContent={newMemoryContent}
       newProjectName={newProjectName}
       onAiModeChange={setAiMode}
       onAreaChange={setSelectedAreaId}
       onCreateArea={handleCreateArea}
+      onCreateMemory={handleCreateMemory}
       onCreateProject={handleCreateProject}
+      onDeleteMemory={handleDeleteMemory}
       onDraftChange={setDraft}
       onNewAreaNameChange={setNewAreaName}
+      onNewMemoryContentChange={setNewMemoryContent}
       onNewProjectNameChange={setNewProjectName}
       onProjectChange={setSelectedProjectId}
       onSendMessage={handleSendMessage}

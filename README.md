@@ -1,4 +1,4 @@
-# Airi
+﻿# Airi
 
 Airi is a local-first desktop foundation for a personal AI system with memory, life areas, projects, an emotional 2D avatar, and a safe coding mode.
 
@@ -51,13 +51,12 @@ Install JavaScript dependencies:
 npm install
 ```
 
-Create the Python environment:
+Create the Python environment from the repository root:
 
 ```bash
-cd services/api
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r services/api/requirements.txt
 ```
 
 Copy environment defaults from the repository root:
@@ -125,11 +124,14 @@ In development, Airi uses local JSON storage by default.
 - Storage mode: `AIRI_STORAGE_MODE=json`
 - Local file: `services/api/data/airi-dev-store.json`
 - The file is created automatically with seed areas and projects when the API starts.
+- Areas, projects, conversations, messages, tasks, avatar states, and local memories are stored there in development.
+- Local memory supports simple notes, ideas, preferences, project facts, decisions, and task context.
+- There are no embeddings or semantic retrieval yet; Airi only sends up to 3 recent relevant memories by area/project.
 - This JSON store is only for local development and is ignored by git.
 - Supabase Postgres remains the intended future storage backend.
+- To reset local development data, stop the API and delete `services/api/data/airi-dev-store.json`; it will be recreated from seed on next API start.
 
 ## Gemini Runtime
-
 Airi can use Gemini for conversational responses through the current `google-genai` SDK, with mock fallback.
 
 Configuration lives in `.env` or process environment:
@@ -152,6 +154,9 @@ If Gemini fails or no key is available for an explicit Gemini request, Airi fall
 - `POST /projects`
 - `POST /chat`
 - `POST /chat/mock`
+- `GET /memories`
+- `POST /memories`
+- `DELETE /memories/{memory_id}`
 - `POST /agent/intent/mock`
 - `POST /coding/run/mock`
 
@@ -167,4 +172,8 @@ If Gemini fails or no key is available for an explicit Gemini request, Airi fall
 - `npm audit` currently reports 2 Vite/esbuild-related vulnerabilities. npm's suggested fix upgrades Vite to a new major version, so it is deferred until the desktop toolchain is ready for that upgrade.
 
 See `docs/` for architecture, memory, safety, coding orchestrator, and avatar state notes.
+
+
+
+
 

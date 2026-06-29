@@ -38,7 +38,7 @@ class JsonFileStorage:
 
         data = self._read_unlocked()
         changed = False
-        for collection in ["areas", "projects", "conversations", "messages", "tasks", "avatar_states"]:
+        for collection in ["areas", "projects", "conversations", "messages", "memories", "tasks", "avatar_states"]:
             if collection not in data:
                 data[collection] = []
                 changed = True

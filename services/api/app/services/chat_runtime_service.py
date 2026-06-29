@@ -7,12 +7,14 @@ from services.api.app.models import (
     ChatRuntimeRequest,
     ChatRuntimeResponse,
     IntentName,
+    Memory,
 )
 from services.api.app.repositories.area_repository import AreaRepository
 from services.api.app.repositories.conversation_repository import ConversationRepository
 from services.api.app.repositories.message_repository import MessageRepository
 from services.api.app.repositories.project_repository import ProjectRepository
 from services.api.app.services.intent_service import IntentService
+from services.api.app.services.memory_service import MemoryService
 
 SYSTEM_PROMPT = """Responde breve por defecto.
 No gastes tokens innecesarios.
@@ -32,6 +34,7 @@ class ChatRuntimeService:
         conversation_repository: ConversationRepository,
         message_repository: MessageRepository,
         intent_service: IntentService,
+        memory_service: MemoryService,
         gemini_provider: GeminiRuntimeProvider,
     ) -> None:
         self._areas = area_repository
@@ -39,6 +42,7 @@ class ChatRuntimeService:
         self._conversations = conversation_repository
         self._messages = message_repository
         self._intent = intent_service
+        self._memory = memory_service
         self._gemini = gemini_provider
         self._default_provider = os.getenv("AIRI_AI_PROVIDER", "mock").lower()
 
@@ -52,10 +56,16 @@ class ChatRuntimeService:
             payload.project_id,
         )
         self._messages.create(conversation.id, "user", payload.message)
+        saved_memory, blocked_memory = self._memory.detect_and_store_from_chat(
+            payload.message,
+            payload.area_id,
+            payload.project_id,
+        )
 
         provider_choice = self._resolve_provider(payload.provider)
         area_name = area.name if area else "Sin area"
         project_name = project.name if project else "Sin proyecto"
+        relevant_memories = self._memory.relevant_for_context(payload.area_id, payload.project_id, limit=3)
 
         provider_used = provider_choice
         try:
@@ -65,6 +75,7 @@ class ChatRuntimeService:
                     intent=intent,
                     area_name=area_name,
                     project_name=project_name,
+                    memories=relevant_memories,
                 )
                 provider_used = "gemini"
             elif provider_choice in {"codex", "claude"}:
@@ -79,6 +90,11 @@ class ChatRuntimeService:
             provider_used = "mock_fallback"
             avatar_state = "success"
 
+        if saved_memory is not None:
+            reply = f"Guardado en memoria de Airi. {reply}"
+        elif blocked_memory:
+            reply = f"No guardo secretos en memoria. {reply}"
+
         self._messages.create(conversation.id, "assistant", reply)
         return ChatRuntimeResponse(
             reply=reply,
@@ -90,6 +106,8 @@ class ChatRuntimeService:
             area_name=area.name if area else None,
             project_id=project.id if project else payload.project_id,
             project_name=project.name if project else None,
+            memory_saved=saved_memory is not None,
+            memory_blocked=blocked_memory,
         )
 
     def _resolve_provider(self, requested_provider: str) -> str:
@@ -109,12 +127,15 @@ class ChatRuntimeService:
         intent: IntentName,
         area_name: str,
         project_name: str,
+        memories: list[Memory],
     ) -> str:
+        memory_lines = "\n".join(f"- {memory.content}" for memory in memories) or "Sin memorias relevantes."
         context_prompt = (
             f"Area actual: {area_name}\n"
             f"Proyecto actual: {project_name}\n"
             "Descripcion del proyecto: No disponible todavia.\n"
             f"Intencion detectada: {intent}\n"
+            f"Memorias relevantes maximo 3:\n{memory_lines}\n"
             f"Ultimo mensaje del usuario: {message}"
         )
         response = await self._gemini.chat(

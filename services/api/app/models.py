@@ -10,6 +10,9 @@ MessageRole = Literal["system", "user", "assistant", "tool"]
 IntentName = Literal["task", "coding", "idea", "organize", "chat"]
 ChatProvider = Literal["auto", "mock", "gemini", "codex", "claude"]
 AvatarFinalState = Literal["success", "error"]
+MemoryType = Literal["preference", "project_fact", "decision", "idea", "task_context", "note"]
+MemoryImportance = Literal["low", "medium", "high"]
+MemorySource = Literal["chat", "manual", "system"]
 
 
 class Area(BaseModel):
@@ -69,6 +72,42 @@ class Message(BaseModel):
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class Memory(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    area_id: str | None = None
+    project_id: str | None = None
+    type: MemoryType = "note"
+    content: str
+    importance: MemoryImportance = "medium"
+    tags: list[str] = Field(default_factory=list)
+    source: MemorySource = "manual"
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime | None = None
+
+
+class MemoryCreate(BaseModel):
+    content: str
+    area_id: str | None = None
+    project_id: str | None = None
+    type: MemoryType = "note"
+    importance: MemoryImportance = "medium"
+    tags: list[str] = Field(default_factory=list)
+    source: MemorySource = "manual"
+
+
+class MemoryResponse(BaseModel):
+    id: str
+    area_id: str | None = None
+    project_id: str | None = None
+    type: MemoryType
+    content: str
+    importance: MemoryImportance
+    tags: list[str]
+    source: MemorySource
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
 class ChatMessage(BaseModel):
     role: MessageRole
     content: str
@@ -110,6 +149,8 @@ class ChatRuntimeResponse(BaseModel):
     area_name: str | None = None
     project_id: str | None = None
     project_name: str | None = None
+    memory_saved: bool = False
+    memory_blocked: bool = False
 
 
 class ChatRequest(BaseModel):

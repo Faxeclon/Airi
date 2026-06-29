@@ -13,6 +13,19 @@ export type ProjectResponse = {
   created_at: string;
 };
 
+export type MemoryResponse = {
+  id: string;
+  area_id?: string | null;
+  project_id?: string | null;
+  type: "preference" | "project_fact" | "decision" | "idea" | "task_context" | "note";
+  content: string;
+  importance: "low" | "medium" | "high";
+  tags: string[];
+  source: "chat" | "manual" | "system";
+  created_at: string;
+  updated_at?: string | null;
+};
+
 export type IntentName = "task" | "coding" | "idea" | "organize" | "chat";
 export type AiMode = "auto" | "gemini" | "mock" | "codex" | "claude";
 
@@ -26,6 +39,8 @@ export type ChatRuntimeResponse = {
   area_name?: string | null;
   project_id?: string | null;
   project_name?: string | null;
+  memory_saved: boolean;
+  memory_blocked: boolean;
 };
 
 export type ChatEntry = {

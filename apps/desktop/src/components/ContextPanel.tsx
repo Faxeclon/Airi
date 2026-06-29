@@ -1,11 +1,12 @@
-import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText } from "lucide-react";
+import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
-import type { AiMode, AreaResponse, ProjectResponse } from "../types/context";
+import type { AiMode, AreaResponse, MemoryResponse, ProjectResponse } from "../types/context";
 
 type ContextPanelProps = {
   expanded: boolean;
   areas: AreaResponse[];
   projects: ProjectResponse[];
+  memories: MemoryResponse[];
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -13,14 +14,18 @@ type ContextPanelProps = {
   aiMode: AiMode;
   newAreaName: string;
   newProjectName: string;
+  newMemoryContent: string;
   onToggle: () => void;
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
   onAiModeChange: (mode: AiMode) => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
+  onNewMemoryContentChange: (value: string) => void;
   onCreateArea: (event: FormEvent<HTMLFormElement>) => void;
   onCreateProject: (event: FormEvent<HTMLFormElement>) => void;
+  onCreateMemory: (event: FormEvent<HTMLFormElement>) => void;
+  onDeleteMemory: (memoryId: string) => void;
 };
 
 const tabs = [
@@ -34,6 +39,7 @@ export function ContextPanel({
   expanded,
   areas,
   projects,
+  memories,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -41,14 +47,18 @@ export function ContextPanel({
   aiMode,
   newAreaName,
   newProjectName,
+  newMemoryContent,
   onToggle,
   onAreaChange,
   onProjectChange,
   onAiModeChange,
   onNewAreaNameChange,
   onNewProjectNameChange,
+  onNewMemoryContentChange,
   onCreateArea,
   onCreateProject,
+  onCreateMemory,
+  onDeleteMemory,
 }: ContextPanelProps) {
   return (
     <section className={`context-panel ${expanded ? "expanded" : ""}`} aria-label="Contexto de Airi">
@@ -113,6 +123,32 @@ export function ContextPanel({
               <option disabled value="claude">Claude (futuro)</option>
             </select>
           </label>
+
+          <section className="memory-box" aria-label="Memorias recientes">
+            <div className="memory-title">Memoria local</div>
+            <form className="mini-form" onSubmit={onCreateMemory}>
+              <input
+                aria-label="Nueva memoria"
+                onChange={(event) => onNewMemoryContentChange(event.target.value)}
+                placeholder="Guardar una nota..."
+                value={newMemoryContent}
+              />
+              <button className="icon-button primary" type="submit" title="Guardar memoria">
+                <Plus aria-hidden="true" />
+              </button>
+            </form>
+            <div className="memory-list">
+              {memories.length === 0 ? <span className="empty-memory">Sin memorias todavia.</span> : null}
+              {memories.map((memory) => (
+                <article className="memory-item" key={memory.id}>
+                  <p>{memory.content}</p>
+                  <button type="button" title="Eliminar memoria" onClick={() => onDeleteMemory(memory.id)}>
+                    <Trash2 aria-hidden="true" />
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
 
           <div className="compact-tabs" aria-label="Vistas pendientes">
             {tabs.map((tab) => {

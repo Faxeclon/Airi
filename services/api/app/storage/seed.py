@@ -1,4 +1,4 @@
-from services.api.app.models import Area, Project
+﻿from services.api.app.models import Area, Project
 from services.api.app.storage.base import StoreData
 
 
@@ -28,6 +28,7 @@ def build_seed_data() -> StoreData:
         "projects": [project.model_dump(mode="json") for project in projects],
         "conversations": [],
         "messages": [],
+        "memories": [],
         "tasks": [],
         "avatar_states": [],
     }

@@ -6,11 +6,13 @@ from dotenv import load_dotenv
 from services.api.app.adapters.gemini import GeminiRuntimeProvider
 from services.api.app.repositories.area_repository import AreaRepository
 from services.api.app.repositories.conversation_repository import ConversationRepository
+from services.api.app.repositories.memory_repository import MemoryRepository
 from services.api.app.repositories.message_repository import MessageRepository
 from services.api.app.repositories.project_repository import ProjectRepository
 from services.api.app.services.chat_runtime_service import ChatRuntimeService
 from services.api.app.services.chat_service import ChatMockService
 from services.api.app.services.intent_service import IntentService
+from services.api.app.services.memory_service import MemoryService
 from services.api.app.storage.base import StorageService
 from services.api.app.storage.json_file_storage import JsonFileStorage
 from services.api.app.storage.seed import build_seed_data
@@ -42,7 +44,9 @@ area_repository = AreaRepository(storage_service)
 project_repository = ProjectRepository(storage_service)
 conversation_repository = ConversationRepository(storage_service)
 message_repository = MessageRepository(storage_service)
+memory_repository = MemoryRepository(storage_service)
 intent_service = IntentService()
+memory_service = MemoryService(memory_repository)
 gemini_runtime_provider = GeminiRuntimeProvider()
 chat_mock_service = ChatMockService(
     area_repository,
@@ -57,6 +61,7 @@ chat_runtime_service = ChatRuntimeService(
     conversation_repository,
     message_repository,
     intent_service,
+    memory_service,
     gemini_runtime_provider,
 )
 
@@ -81,8 +86,16 @@ def get_message_repository() -> MessageRepository:
     return message_repository
 
 
+def get_memory_repository() -> MemoryRepository:
+    return memory_repository
+
+
 def get_intent_service() -> IntentService:
     return intent_service
+
+
+def get_memory_service() -> MemoryService:
+    return memory_service
 
 
 def get_chat_mock_service() -> ChatMockService:
@@ -91,6 +104,7 @@ def get_chat_mock_service() -> ChatMockService:
 
 def get_chat_runtime_service() -> ChatRuntimeService:
     return chat_runtime_service
+
 
 def get_gemini_runtime_provider() -> GeminiRuntimeProvider:
     return gemini_runtime_provider

@@ -365,6 +365,68 @@ input:disabled {
   gap: 8px;
 }
 
+
+.memory-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.52);
+}
+
+.memory-title {
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.memory-list {
+  display: grid;
+  gap: 6px;
+  max-height: 118px;
+  overflow: auto;
+}
+
+.empty-memory {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.memory-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: start;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.58);
+}
+
+.memory-item p {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.memory-item button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(248, 113, 113, 0.14);
+  color: #fecaca;
+  cursor: pointer;
+}
+
+.memory-item svg {
+  width: 14px;
+  height: 14px;
+}
 .compact-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
