@@ -27,6 +27,7 @@ type AiriOverlayProps = {
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
   onAiModeChange: (mode: AiMode) => void;
+  onAvatarStatePreview?: (state: OverlayAvatarState) => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
   onNewMemoryContentChange: (value: string) => void;
@@ -59,6 +60,7 @@ export function AiriOverlay({
   onAreaChange,
   onProjectChange,
   onAiModeChange,
+  onAvatarStatePreview,
   onNewAreaNameChange,
   onNewProjectNameChange,
   onNewMemoryContentChange,
@@ -100,6 +102,7 @@ export function AiriOverlay({
             newMemoryContent={newMemoryContent}
             newProjectName={newProjectName}
             onAiModeChange={onAiModeChange}
+            onAvatarStatePreview={onAvatarStatePreview}
             onAreaChange={onAreaChange}
             onCreateArea={onCreateArea}
             onCreateMemory={onCreateMemory}

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as PIXIType from "pixi.js";
+import { LIVE2D_BASE_HOST_SIZE, LIVE2D_DEFAULT_PRESET, LIVE2D_PRESETS } from "../avatar/avatarPresets";
+import { useAvatarStateController } from "../avatar/useAvatarStateController";
 import type { OverlayAvatarState } from "../types/avatar";
 
 export const DEFAULT_LIVE2D_MODEL_PATH = "haru_greeter_t05.model3.json";
@@ -8,21 +10,12 @@ const LIVE2D_MODEL_BASE_PATH = "/live2d/airi-generic/";
 const CUBISM_CORE_PATH = "/live2d/live2dcubismcore.min.js";
 const CUBISM_CORE_SCRIPT_ID = "airi-live2d-cubism-core";
 const LIVE2D_DEBUG = false;
-const LIVE2D_BASE_HOST_SIZE = 166;
-const LIVE2D_DEFAULT_PRESET: Live2DPresetName = "portrait";
-const LIVE2D_PRESETS = {
-  full: { scale: 0.045, x: 83, y: 76 },
-  portrait: { scale: 0.075, x: 83, y: 150 },
-  face: { scale: 0.105, x: 83, y: 215 },
-} as const;
-
 type Live2DAvatarProps = {
   state: OverlayAvatarState;
   modelPath?: string;
   onLoadError?: () => void;
 };
 
-type Live2DPresetName = "full" | "portrait" | "face";
 type AssetStatus = "checking" | "ok" | "missing";
 type BinaryStatus = "checking" | "ok" | "missing";
 type RenderStatus = "checking" | "loading" | "ready" | "error";
@@ -47,6 +40,9 @@ type Live2DModelLike = PIXIType.Container & {
   scale: { x?: number; y?: number; set: (x: number, y?: number) => void };
   getBounds?: () => BoundsLike;
   getLocalBounds?: () => BoundsLike;
+  motion?: (group: string, index?: number, priority?: unknown) => unknown;
+  expression?: (nameOrIndex?: string | number) => unknown;
+  internalModel?: unknown;
   destroy: (options?: { children?: boolean; texture?: boolean; baseTexture?: boolean }) => void;
 };
 
@@ -219,7 +215,7 @@ function fitModelToHost(model: Live2DModelLike, width: number, height: number): 
   return { beforeBounds, afterBounds, finalBounds, scale, x, y };
 }
 
-function applyModelPreset(model: Live2DModelLike, width: number, height: number, presetName: Live2DPresetName): FitResult {
+function applyModelPreset(model: Live2DModelLike, width: number, height: number, presetName = LIVE2D_DEFAULT_PRESET): FitResult {
   const preset = LIVE2D_PRESETS[presetName];
   const widthRatio = width / LIVE2D_BASE_HOST_SIZE;
   const heightRatio = height / LIVE2D_BASE_HOST_SIZE;
@@ -271,6 +267,7 @@ export function Live2DAvatar({
   const [canvasStatus, setCanvasStatus] = useState<BinaryStatus>("checking");
   const [modelLoaded, setModelLoaded] = useState(false);
   const [renderStatus, setRenderStatus] = useState<RenderStatus>("checking");
+  const [modelVersion, setModelVersion] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostics>({
     host: "host: pendiente",
@@ -282,6 +279,12 @@ export function Live2DAvatar({
     debug: "debug: pendiente",
   });
   const resolvedModelPath = useMemo(() => resolveModelPath(modelPath), [modelPath]);
+  useAvatarStateController({
+    state,
+    modelRef,
+    enabled: renderStatus === "ready",
+    version: modelVersion,
+  });
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -295,6 +298,7 @@ export function Live2DAvatar({
         setCanvasStatus("checking");
         setModelLoaded(false);
         setRenderStatus("checking");
+        setModelVersion(0);
         setErrorMessage(null);
         setDiagnostics({
           host: `host: ${hostElement.clientWidth}x${hostElement.clientHeight}`,
@@ -375,6 +379,7 @@ export function Live2DAvatar({
         modelRef.current = model;
         app.stage.addChild(model);
         setModelLoaded(true);
+        setModelVersion((current) => current + 1);
         await nextAnimationFrame();
         if (cancelled) return;
 
@@ -493,6 +498,7 @@ export function Live2DAvatar({
         resizeObserverRef.current = resizeObserver;
 
         setRenderStatus("ready");
+        setModelVersion((current) => current + 1);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Error desconocido al cargar Live2D.";
         console.warn("Live2D avatar failed to load", message);

@@ -15,6 +15,25 @@ Airi's avatar exposes emotional and operational state without becoming the sourc
 - `error`: an action failed.
 - `overload`: context, tools, or user requests exceed safe limits.
 
+
+## Frontend State Controller
+
+The desktop app currently supports these interactive avatar states in the compact overlay:
+
+- `idle`: soft breathing animation.
+- `thinking`: warmer pulse/glow while Airi is processing.
+- `success`: teal success glow after a good response or saved action.
+- `error`: soft red warning border after API/runtime failures.
+- `listening`: blue glow/attention pulse for input/listening flows.
+- `coding`: subtle scanline/code focus effect for future coding mode.
+- `warning`: yellow caution glow for risky or blocked actions.
+
+`useAvatarStateController` applies the state to the Live2D model when `Live2DAvatar.state` changes. It tries available motions and expressions defensively; if the selected model does not expose a matching motion or expression, Airi falls back to CSS-only feedback.
+
+In development, expand the context panel and use `Probar avatar` to force `idle`, `thinking`, `success`, `error`, `listening`, `coding`, or `warning` without calling the backend.
+
+Motions and expressions depend on the active Live2D model. Future model swaps should update `apps/desktop/src/avatar/avatarStates.ts` with the model's real motion groups and expression names.
+
 ## Live2D Runtime
 
 The desktop UI renders the current Live2D model with PixiJS v8 and `untitled-pixi-live2d-engine`.

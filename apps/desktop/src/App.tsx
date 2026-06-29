@@ -254,6 +254,7 @@ export function App() {
       newMemoryContent={newMemoryContent}
       newProjectName={newProjectName}
       onAiModeChange={setAiMode}
+      onAvatarStatePreview={setAvatarState}
       onAreaChange={setSelectedAreaId}
       onCreateArea={handleCreateArea}
       onCreateMemory={handleCreateMemory}

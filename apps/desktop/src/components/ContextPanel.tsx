@@ -1,5 +1,7 @@
 ﻿import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
+import { SUPPORTED_AVATAR_STATES } from "../avatar/avatarStates";
+import type { OverlayAvatarState } from "../types/avatar";
 import type { AiMode, AreaResponse, MemoryResponse, ProjectResponse } from "../types/context";
 
 type ContextPanelProps = {
@@ -19,6 +21,7 @@ type ContextPanelProps = {
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
   onAiModeChange: (mode: AiMode) => void;
+  onAvatarStatePreview?: (state: OverlayAvatarState) => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
   onNewMemoryContentChange: (value: string) => void;
@@ -52,6 +55,7 @@ export function ContextPanel({
   onAreaChange,
   onProjectChange,
   onAiModeChange,
+  onAvatarStatePreview,
   onNewAreaNameChange,
   onNewProjectNameChange,
   onNewMemoryContentChange,
@@ -112,6 +116,20 @@ export function ContextPanel({
               );
             })}
           </div>
+
+
+          {import.meta.env.DEV && onAvatarStatePreview ? (
+            <section className="avatar-test-panel" aria-label="Probar avatar">
+              <div className="avatar-test-title">Probar avatar</div>
+              <div className="avatar-test-buttons">
+                {SUPPORTED_AVATAR_STATES.map((state) => (
+                  <button key={state} type="button" onClick={() => onAvatarStatePreview(state)}>
+                    {state}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           <section className="memory-box" aria-label="Memorias recientes">
             <div className="memory-title">Memoria local</div>
