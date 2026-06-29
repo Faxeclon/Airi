@@ -1,3 +1,6 @@
-import type { AvatarState } from "@airi/shared-types";
+﻿import type { AvatarState } from "@airi/shared-types";
 
-export type OverlayAvatarState = Extract<AvatarState, "idle" | "thinking" | "success" | "error">;
+export type OverlayAvatarState = Extract<
+  AvatarState,
+  "idle" | "listening" | "thinking" | "coding" | "warning" | "success" | "error"
+>;

@@ -145,6 +145,9 @@ The desktop provider selector supports Auto, Gemini, and Mock. Codex and Claude 
 
 If Gemini fails or no key is available for an explicit Gemini request, Airi falls back to mock and returns `provider_used=mock_fallback`.
 
+## Desktop UI Direction
+
+Airi's primary UI is optimized for a compact overlay-style desktop window. The full dashboard is planned as a future secondary view, not the default experience.
 ## API Endpoints
 
 - `GET /health`
@@ -169,9 +172,13 @@ If Gemini fails or no key is available for an explicit Gemini request, Airi fall
 
 ## Technical Debt
 
-- `npm audit` currently reports 2 Vite/esbuild-related vulnerabilities. npm's suggested fix upgrades Vite to a new major version, so it is deferred until the desktop toolchain is ready for that upgrade.
+- `npm audit` currently reports Vite/esbuild vulnerabilities whose suggested fix upgrades Vite to a new major version, so that is deferred until the desktop toolchain is ready for that upgrade.
 
 See `docs/` for architecture, memory, safety, coding orchestrator, and avatar state notes.
+
+
+
+
 
 
 

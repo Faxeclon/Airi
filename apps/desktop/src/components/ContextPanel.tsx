@@ -1,4 +1,4 @@
-import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
+﻿import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 import type { AiMode, AreaResponse, MemoryResponse, ProjectResponse } from "../types/context";
 
@@ -29,10 +29,10 @@ type ContextPanelProps = {
 };
 
 const tabs = [
-  { id: "tasks", label: "Tareas", icon: ListTodo },
   { id: "memory", label: "Memoria", icon: Brain },
   { id: "code", label: "Codigo", icon: Code2 },
   { id: "logs", label: "Logs", icon: ScrollText },
+  { id: "tasks", label: "Tareas", icon: ListTodo },
 ];
 
 export function ContextPanel({
@@ -68,52 +68,29 @@ export function ContextPanel({
       </button>
 
       {expanded ? (
-        <div className="context-content">
-          <label>
-            Area actual
-            <select onChange={(event) => onAreaChange(event.target.value || null)} value={selectedAreaId ?? ""}>
-              {areas.map((area) => (
-                <option key={area.id} value={area.id}>{area.name}</option>
-              ))}
-            </select>
-          </label>
+        <div className="context-drawer">
+          <div className="context-grid">
+            <label>
+              Area
+              <select onChange={(event) => onAreaChange(event.target.value || null)} value={selectedAreaId ?? ""}>
+                {areas.map((area) => (
+                  <option key={area.id} value={area.id}>{area.name}</option>
+                ))}
+              </select>
+            </label>
 
-          <form className="mini-form" onSubmit={onCreateArea}>
-            <input
-              aria-label="Nueva area"
-              onChange={(event) => onNewAreaNameChange(event.target.value)}
-              placeholder="Nueva area"
-              value={newAreaName}
-            />
-            <button className="icon-button primary" type="submit" title="Crear area">
-              <Plus aria-hidden="true" />
-            </button>
-          </form>
+            <label>
+              Proyecto
+              <select onChange={(event) => onProjectChange(event.target.value || null)} value={selectedProjectId ?? ""}>
+                {projects.length === 0 ? <option value="">Sin proyectos</option> : null}
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>{project.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-          <label>
-            Proyecto actual
-            <select onChange={(event) => onProjectChange(event.target.value || null)} value={selectedProjectId ?? ""}>
-              {projects.length === 0 ? <option value="">Sin proyectos</option> : null}
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>{project.name}</option>
-              ))}
-            </select>
-          </label>
-
-          <form className="mini-form" onSubmit={onCreateProject}>
-            <input
-              aria-label="Nuevo proyecto"
-              disabled={!selectedAreaId}
-              onChange={(event) => onNewProjectNameChange(event.target.value)}
-              placeholder="Nuevo proyecto"
-              value={newProjectName}
-            />
-            <button className="icon-button primary" disabled={!selectedAreaId} type="submit" title="Crear proyecto">
-              <Plus aria-hidden="true" />
-            </button>
-          </form>
-
-          <label>
+          <label className="mode-select">
             Modo IA
             <select onChange={(event) => onAiModeChange(event.target.value as AiMode)} value={aiMode}>
               <option value="auto">Auto</option>
@@ -123,6 +100,18 @@ export function ContextPanel({
               <option disabled value="claude">Claude (futuro)</option>
             </select>
           </label>
+
+          <div className="compact-tabs" aria-label="Vistas pendientes">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button key={tab.id} type="button" title={tab.label}>
+                  <Icon aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <section className="memory-box" aria-label="Memorias recientes">
             <div className="memory-title">Memoria local</div>
@@ -150,17 +139,32 @@ export function ContextPanel({
             </div>
           </section>
 
-          <div className="compact-tabs" aria-label="Vistas pendientes">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button key={tab.id} type="button" title={tab.label}>
-                  <Icon aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <details className="create-context-details">
+            <summary>Crear area o proyecto</summary>
+            <form className="mini-form" onSubmit={onCreateArea}>
+              <input
+                aria-label="Nueva area"
+                onChange={(event) => onNewAreaNameChange(event.target.value)}
+                placeholder="Nueva area"
+                value={newAreaName}
+              />
+              <button className="icon-button primary" type="submit" title="Crear area">
+                <Plus aria-hidden="true" />
+              </button>
+            </form>
+            <form className="mini-form" onSubmit={onCreateProject}>
+              <input
+                aria-label="Nuevo proyecto"
+                disabled={!selectedAreaId}
+                onChange={(event) => onNewProjectNameChange(event.target.value)}
+                placeholder="Nuevo proyecto"
+                value={newProjectName}
+              />
+              <button className="icon-button primary" disabled={!selectedAreaId} type="submit" title="Crear proyecto">
+                <Plus aria-hidden="true" />
+              </button>
+            </form>
+          </details>
         </div>
       ) : null}
     </section>

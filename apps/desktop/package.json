@@ -14,6 +14,7 @@
     "@airi/shared-types": "0.1.0",
     "@tauri-apps/api": "^2.0.0",
     "lucide-react": "^0.468.0",
+    "pixi.js": "^8.19.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
