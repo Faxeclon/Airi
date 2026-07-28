@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 ProjectStatus = Literal["active", "paused", "archived"]
 MessageRole = Literal["system", "user", "assistant", "tool"]
 IntentName = Literal["task", "coding", "idea", "organize", "chat"]
-ChatProvider = Literal["auto", "mock", "gemini", "codex", "claude"]
+ChatProvider = Literal["auto", "mock", "gemini", "ollama", "local", "ollama_reasoning", "codex", "claude"]
 AvatarFinalState = Literal["success", "error"]
 MemoryType = Literal["preference", "project_fact", "decision", "idea", "task_context", "note"]
 MemoryImportance = Literal["low", "medium", "high"]

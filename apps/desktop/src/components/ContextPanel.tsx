@@ -113,6 +113,7 @@ export function ContextPanel({
             <select onChange={(event) => onAiModeChange(event.target.value as AiMode)} value={aiMode}>
               <option value="auto">Auto</option>
               <option value="gemini">Gemini</option>
+              <option value="ollama">Ollama local</option>
               <option value="mock">Mock</option>
               <option disabled value="codex">Codex (futuro)</option>
               <option disabled value="claude">Claude (futuro)</option>

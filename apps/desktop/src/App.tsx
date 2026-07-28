@@ -103,7 +103,7 @@ export function App() {
     const normalizedProvider = providerUsed.toLowerCase();
     const normalizedReply = reply.trim().toLowerCase();
     if (!ttsEnabled || !reply.trim()) return false;
-    if (normalizedProvider.includes("mock") || normalizedProvider.includes("fallback")) return false;
+    if (normalizedProvider.includes("mock") || normalizedProvider === "provider_error" || normalizedProvider === "future_provider") return false;
     if (normalizedReply.startsWith("no pude contactar")) return false;
     return true;
   }

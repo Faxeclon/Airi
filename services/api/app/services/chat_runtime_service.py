@@ -2,6 +2,7 @@ import os
 import re
 
 from services.api.app.adapters.gemini import GeminiRuntimeProvider
+from services.api.app.adapters.ollama import OllamaRuntimeError, OllamaRuntimeProvider
 from services.api.app.models import (
     ChatMessage,
     ChatRequest,
@@ -90,13 +91,16 @@ EMOJI_PATTERN = re.compile(
     flags=re.UNICODE,
 )
 
+THINK_BLOCK_PATTERN = re.compile(r"<think>.*?</think>", flags=re.IGNORECASE | re.DOTALL)
+
 TEXT_EMOTICON_PATTERN = re.compile(
     r"(?:(?<=\s)|^)(?:[:;=8xX][\-']?[)(DPp/]|[)(][\-']?[:;=8])(?=\s|$)"
 )
 
 
 def sanitize_assistant_reply(text: str) -> str:
-    without_emoji = EMOJI_PATTERN.sub("", text)
+    without_thinking = THINK_BLOCK_PATTERN.sub("", text)
+    without_emoji = EMOJI_PATTERN.sub("", without_thinking)
     without_emoticons = TEXT_EMOTICON_PATTERN.sub("", without_emoji)
     return re.sub(r"[ \t]{2,}", " ", without_emoticons).strip()
 
@@ -110,6 +114,7 @@ class ChatRuntimeService:
         intent_service: IntentService,
         memory_service: MemoryService,
         gemini_provider: GeminiRuntimeProvider,
+        ollama_provider: OllamaRuntimeProvider,
     ) -> None:
         self._areas = area_repository
         self._projects = project_repository
@@ -118,7 +123,11 @@ class ChatRuntimeService:
         self._intent = intent_service
         self._memory = memory_service
         self._gemini = gemini_provider
-        self._default_provider = os.getenv("AIRI_AI_PROVIDER", "mock").lower()
+        self._ollama = ollama_provider
+        self._default_provider = os.getenv("AIRI_AI_PROVIDER", "mock").strip().lower()
+        self._local_provider = os.getenv("AIRI_LOCAL_AI_PROVIDER", "ollama").strip().lower()
+        self._gemini_fallback_to_local = self._env_bool("AIRI_GEMINI_FALLBACK_TO_LOCAL", True)
+        self._mock_fallback_enabled = self._env_bool("AIRI_ENABLE_MOCK_FALLBACK", False)
 
     async def respond(self, payload: ChatRuntimeRequest) -> ChatRuntimeResponse:
         area = self._areas.get(payload.area_id)
@@ -141,47 +150,22 @@ class ChatRuntimeService:
         project_name = project.name if project else "Sin proyecto"
         global_memories = self._memory.relevant_for_context(None, None, limit=6)
         context_memories = self._memory.relevant_for_context(payload.area_id, payload.project_id, limit=6)
+        context_prompt = self._build_context_prompt(
+            message=payload.message,
+            intent=intent,
+            area_name=area_name,
+            project_name=project_name,
+            global_memories=global_memories,
+            context_memories=context_memories,
+        )
 
-        provider_used = provider_choice
-        try:
-            if provider_choice == "gemini":
-                reply = await self._reply_with_gemini(
-                    message=payload.message,
-                    intent=intent,
-                    area_name=area_name,
-                    project_name=project_name,
-                    global_memories=global_memories,
-                    context_memories=context_memories,
-                )
-                provider_used = "gemini"
-            elif provider_choice in {"codex", "claude"}:
-                reply = f"{provider_choice.title()} todavia no esta conectado. Use modo mock por ahora."
-                provider_used = "mock_future_provider"
-            else:
-                reply = self._mock_reply(area_name, project_name, intent)
-                provider_used = "mock"
-            avatar_state = "success"
-        except Exception as error:
-            error_text = str(error)
-
-            if "RESOURCE_EXHAUSTED" in error_text or "429" in error_text:
-                reply = (
-                    "Llegué al límite temporal de Gemini en la cuota actual. "
-                    "Puedo seguir en modo local/mock por ahora, o puedes esperar un poco y volver a intentar."
-                )
-                provider_used = "gemini_quota_exhausted"
-                avatar_state = "warning"
-            elif "UNAVAILABLE" in error_text or "503" in error_text:
-                reply = (
-                    "Gemini está con alta demanda en este momento. "
-                    "No es un error de Airi; prueba otra vez en unos minutos."
-                )
-                provider_used = "gemini_unavailable"
-                avatar_state = "warning"
-            else:
-                reply = f"Gemini no respondió, usé modo mock. {self._mock_reply(area_name, project_name, intent)}"
-                provider_used = "mock_fallback"
-                avatar_state = "error"
+        reply, provider_used, avatar_state = await self._generate_reply(
+            provider_choice,
+            context_prompt,
+            area_name,
+            project_name,
+            intent,
+        )
 
         if saved_memory is not None:
             reply = f"Guardado en memoria de Airi. {reply}"
@@ -189,7 +173,6 @@ class ChatRuntimeService:
             reply = f"No guardo secretos en memoria. {reply}"
 
         reply = sanitize_assistant_reply(reply)
-
         self._messages.create(conversation.id, "assistant", reply)
         return ChatRuntimeResponse(
             reply=reply,
@@ -205,18 +188,126 @@ class ChatRuntimeService:
             memory_blocked=blocked_memory,
         )
 
+    async def _generate_reply(
+        self,
+        provider_choice: str,
+        context_prompt: str,
+        area_name: str,
+        project_name: str,
+        intent: IntentName,
+    ) -> tuple[str, str, str]:
+        if provider_choice == "gemini":
+            try:
+                return await self._reply_with_gemini(context_prompt), "gemini", "success"
+            except Exception as error:
+                if self._gemini_fallback_to_local and self._can_use_local() and self._should_fallback_to_local(error):
+                    try:
+                        return (
+                            await self._reply_with_ollama(context_prompt),
+                            "ollama_fallback",
+                            "success",
+                        )
+                    except OllamaRuntimeError as ollama_error:
+                        if self._mock_fallback_enabled:
+                            return self._mock_reply(area_name, project_name, intent), "mock_fallback", "error"
+                        return (
+                            f"Gemini no respondió y Ollama local tampoco está disponible. {ollama_error}",
+                            "provider_error",
+                            "error",
+                        )
+                if self._mock_fallback_enabled:
+                    return self._mock_reply(area_name, project_name, intent), "mock_fallback", "error"
+                return (
+                    "Gemini no está disponible y el fallback local no pudo usarse.",
+                    "provider_error",
+                    "error",
+                )
+
+        if provider_choice in {"ollama", "ollama_reasoning"}:
+            try:
+                return (
+                    await self._reply_with_ollama(
+                        context_prompt,
+                        reasoning=provider_choice == "ollama_reasoning",
+                    ),
+                    "ollama",
+                    "success",
+                )
+            except OllamaRuntimeError as error:
+                if self._mock_fallback_enabled:
+                    return self._mock_reply(area_name, project_name, intent), "mock_fallback", "error"
+                return f"No pude usar Ollama local. {error}", "provider_error", "error"
+
+        if provider_choice == "mock":
+            if self._mock_fallback_enabled:
+                return self._mock_reply(area_name, project_name, intent), "mock", "success"
+            return "El modo mock está desactivado. Usa Gemini u Ollama local.", "provider_error", "error"
+
+        if provider_choice in {"codex", "claude"}:
+            return (
+                f"{provider_choice.title()} todavía no está conectado como proveedor conversacional.",
+                "future_provider",
+                "error",
+            )
+
+        return "No hay un proveedor conversacional disponible.", "provider_error", "error"
+
     def _resolve_provider(self, requested_provider: str) -> str:
         if requested_provider == "auto":
             if self._default_provider == "gemini" and self._gemini.is_available():
                 return "gemini"
+            if self._default_provider in {"ollama", "local"} and self._can_use_local():
+                return "ollama"
+            if self._default_provider == "mock" and self._mock_fallback_enabled:
+                return "mock"
+            if self._gemini.is_available():
+                return "gemini"
+            if self._can_use_local():
+                return "ollama"
             return "mock"
         if requested_provider == "gemini":
             return "gemini"
+        if requested_provider in {"ollama", "local"}:
+            return "ollama"
+        if requested_provider == "ollama_reasoning":
+            return "ollama_reasoning"
         if requested_provider in {"mock", "codex", "claude"}:
             return requested_provider
         return "mock"
 
-    async def _reply_with_gemini(
+    def _can_use_local(self) -> bool:
+        return self._local_provider == "ollama" and self._ollama.is_configured()
+
+    @staticmethod
+    def _env_bool(name: str, default: bool) -> bool:
+        value = os.getenv(name)
+        if value is None:
+            return default
+        normalized = value.strip().lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+        return default
+
+    @staticmethod
+    def _should_fallback_to_local(error: BaseException) -> bool:
+        error_text = str(error).lower()
+        markers = (
+            "resource_exhausted",
+            "quota",
+            "rate limit",
+            "429",
+            "unavailable",
+            "503",
+            "timeout",
+            "timed out",
+            "connection",
+            "not configured",
+        )
+        return any(marker in error_text for marker in markers)
+
+    def _build_context_prompt(
         self,
         message: str,
         intent: IntentName,
@@ -229,13 +320,11 @@ class ChatRuntimeService:
             "\n".join(f"- {memory.content}" for memory in global_memories)
             or "Sin memorias globales."
         )
-
         context_memory_lines = (
             "\n".join(f"- {memory.content}" for memory in context_memories)
             or "Sin memorias del contexto actual."
         )
-
-        context_prompt = (
+        return (
             f"Area actual: {area_name}\n"
             f"Proyecto actual: {project_name}\n"
             "Descripcion del proyecto: No disponible todavia.\n"
@@ -244,6 +333,8 @@ class ChatRuntimeService:
             f"Memorias del contexto actual:\n{context_memory_lines}\n\n"
             f"Ultimo mensaje del usuario: {message}"
         )
+
+    async def _reply_with_gemini(self, context_prompt: str) -> str:
         response = await self._gemini.chat(
             ChatRequest(
                 messages=[
@@ -251,6 +342,18 @@ class ChatRuntimeService:
                     ChatMessage(role="user", content=context_prompt),
                 ]
             )
+        )
+        return response["content"]
+
+    async def _reply_with_ollama(self, context_prompt: str, *, reasoning: bool = False) -> str:
+        response = await self._ollama.chat(
+            ChatRequest(
+                messages=[
+                    ChatMessage(role="system", content=SYSTEM_PROMPT),
+                    ChatMessage(role="user", content=context_prompt),
+                ]
+            ),
+            reasoning=reasoning,
         )
         return response["content"]
 

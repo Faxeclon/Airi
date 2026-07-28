@@ -27,7 +27,7 @@ export type MemoryResponse = {
 };
 
 export type IntentName = "task" | "coding" | "idea" | "organize" | "chat";
-export type AiMode = "auto" | "gemini" | "mock" | "codex" | "claude";
+export type AiMode = "auto" | "gemini" | "ollama" | "mock" | "codex" | "claude";
 
 export type ChatRuntimeResponse = {
   reply: string;
