@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AiriOverlay } from "./components/AiriOverlay";
 import { getTtsConfig, speakText, stopSpeech } from "./services/ttsClient";
+import { createWavBlob, transcribeAudio } from "./services/sttClient";
 import type { OverlayAvatarState } from "./types/avatar";
 import type { AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, MemoryResponse, ProjectResponse } from "./types/context";
 
@@ -56,10 +57,20 @@ export function App() {
   const [contextExpanded, setContextExpanded] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>("auto");
   const [isSending, setIsSending] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [ttsPreferenceLoaded, setTtsPreferenceLoaded] = useState(false);
   const sendingRef = useRef(false);
   const speechRunRef = useRef(0);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const audioProcessorRef = useRef<ScriptProcessorNode | null>(null);
+  const audioGainRef = useRef<GainNode | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordedChunksRef = useRef<Float32Array[]>([]);
+  const recordingSampleRateRef = useRef(48000);
+  const recordingStartedAtRef = useRef(0);
 
   const selectedArea = useMemo(
     () => areas.find((area) => area.id === selectedAreaId) ?? null,
@@ -207,6 +218,16 @@ export function App() {
     return () => window.clearTimeout(timeoutId);
   }, [avatarState]);
 
+  useEffect(() => {
+    return () => {
+      audioProcessorRef.current?.disconnect();
+      audioSourceRef.current?.disconnect();
+      audioGainRef.current?.disconnect();
+      void audioContextRef.current?.close();
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   async function handleCreateArea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = newAreaName.trim();
@@ -329,6 +350,92 @@ export function App() {
     }
   }
 
+  async function handleToggleRecording() {
+    if (isRecording) {
+      const chunks = recordedChunksRef.current;
+      const sampleRate = recordingSampleRateRef.current;
+      const durationSeconds = Math.max(0, (performance.now() - recordingStartedAtRef.current) / 1000);
+      audioProcessorRef.current?.disconnect();
+      audioSourceRef.current?.disconnect();
+      audioGainRef.current?.disconnect();
+      void audioContextRef.current?.close();
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      audioProcessorRef.current = null;
+      audioSourceRef.current = null;
+      audioGainRef.current = null;
+      audioContextRef.current = null;
+      mediaStreamRef.current = null;
+      recordedChunksRef.current = [];
+      setIsRecording(false);
+      setIsTranscribing(true);
+      setAvatarState("thinking");
+
+      try {
+        const audio = createWavBlob(chunks, sampleRate);
+        const result = await transcribeAudio(audio, "es", "speech.wav", durationSeconds);
+        const transcript = result.suggested_text && result.correction_confidence >= 0.85 ? result.suggested_text : result.text;
+        if (import.meta.env.DEV) {
+          console.debug("Airi STT correction", {
+            original: result.text,
+            suggested: result.suggested_text,
+            confidence: result.correction_confidence,
+          });
+        }
+        setDraft((current) => {
+          const existing = current.trim();
+          return existing ? `${existing} ${transcript}` : transcript;
+        });
+        setError(null);
+        setAvatarState("success");
+      } catch (transcriptionError) {
+        setError(transcriptionError instanceof Error ? transcriptionError.message : "No pude transcribir el audio.");
+        setAvatarState("warning");
+      } finally {
+        setIsTranscribing(false);
+      }
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === "undefined") {
+      setError("Este entorno no soporta grabacion de voz.");
+      setAvatarState("warning");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const context = new AudioContext();
+      await context.resume();
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      recordedChunksRef.current = [];
+      recordingSampleRateRef.current = context.sampleRate;
+      recordingStartedAtRef.current = performance.now();
+      mediaStreamRef.current = stream;
+      audioContextRef.current = context;
+      audioSourceRef.current = source;
+      audioProcessorRef.current = processor;
+      audioGainRef.current = gain;
+      processor.onaudioprocess = (event) => {
+        const input = event.inputBuffer.getChannelData(0);
+        recordedChunksRef.current.push(new Float32Array(input));
+      };
+      source.connect(processor);
+      processor.connect(gain);
+      gain.connect(context.destination);
+      setError(null);
+      setIsRecording(true);
+      setAvatarState("listening");
+    } catch (recordingError) {
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      setError(recordingError instanceof DOMException && recordingError.name === "NotAllowedError" ? "Permiso de microfono denegado." : "No pude iniciar la grabacion.");
+      setAvatarState("warning");
+    }
+  }
+
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -393,6 +500,8 @@ export function App() {
       error={error}
       globalMemories={globalMemories}
       isSending={isSending}
+      isRecording={isRecording}
+      isTranscribing={isTranscribing}
       lastResponse={lastResponse}
       memories={memories}
       newAreaName={newAreaName}
@@ -409,6 +518,7 @@ export function App() {
       onDeleteGlobalMemory={handleDeleteGlobalMemory}
       onDeleteMemory={handleDeleteMemory}
       onDraftChange={setDraft}
+      onToggleRecording={handleToggleRecording}
       onNewAreaNameChange={setNewAreaName}
       onNewGlobalMemoryContentChange={setNewGlobalMemoryContent}
       onNewMemoryContentChange={setNewMemoryContent}

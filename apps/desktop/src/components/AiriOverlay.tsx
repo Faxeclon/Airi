@@ -9,6 +9,8 @@ import type { AiMode, AreaResponse, ChatEntry, MemoryResponse, ProjectResponse }
 type AiriOverlayProps = {
   areas: AreaResponse[];
   isSending: boolean;
+  isRecording: boolean;
+  isTranscribing: boolean;
   projects: ProjectResponse[];
   memories: MemoryResponse[];
   globalMemories: MemoryResponse[];
@@ -38,6 +40,7 @@ type AiriOverlayProps = {
   onNewMemoryContentChange: (value: string) => void;
   onNewGlobalMemoryContentChange: (value: string) => void;
   onDraftChange: (value: string) => void;
+  onToggleRecording: () => void;
   onCreateArea: (event: FormEvent<HTMLFormElement>) => void;
   onCreateProject: (event: FormEvent<HTMLFormElement>) => void;
   onCreateMemory: (event: FormEvent<HTMLFormElement>) => void;
@@ -50,6 +53,8 @@ type AiriOverlayProps = {
 export function AiriOverlay({
   areas,
   isSending,
+  isRecording,
+  isTranscribing,
   projects,
   memories,
   globalMemories,
@@ -79,6 +84,7 @@ export function AiriOverlay({
   onNewMemoryContentChange,
   onNewGlobalMemoryContentChange,
   onDraftChange,
+  onToggleRecording,
   onCreateArea,
   onCreateProject,
   onCreateMemory,
@@ -106,7 +112,10 @@ export function AiriOverlay({
             avatarState={avatarState}
             draft={draft}
             isSending={isSending}
+            isRecording={isRecording}
+            isTranscribing={isTranscribing}
             onDraftChange={onDraftChange}
+            onToggleRecording={onToggleRecording}
             onSubmit={onSendMessage}
           />
 

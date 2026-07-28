@@ -1817,4 +1817,14 @@ button {
 .avatar-test-buttons button {
   color: var(--airi-text-secondary);
   font-weight: 650;
+}.quick-input .icon-button.recording {
+  border-color: rgba(34, 211, 238, 0.68);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.24), rgba(167, 139, 250, 0.28));
+  color: #1687a7;
+  animation: recordingPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes recordingPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.18); }
+  50% { box-shadow: 0 0 0 6px rgba(34, 211, 238, 0); }
 }
