@@ -6,14 +6,15 @@ from dataclasses import dataclass, field
 from services.api.app.adapters.ollama import OllamaRuntimeProvider
 from services.api.app.actions.local_actions import (
     ALLOWED_ACTIONS, ACTION_LABELS, ActionDecision, ActionResult, confirmation_result,
-    execute_action, is_blocked_request, match_deterministic, normalize_text, requests_other_instance, unsupported_tab_request,
+    blocked_action_request, execute_action, extract_search_decision, is_blocked_request, is_explanatory_request, match_deterministic, normalize_text, requests_other_instance,
+    search_without_query, unsupported_tab_request,
 )
 from services.api.app.models import ChatMessage, ChatRequest
 
 ACTION_CLASSIFIER_PROMPT = """Clasifica si el usuario pide una accion local permitida.
 Devuelve solo JSON valido, sin markdown ni texto adicional.
 Formato: {\"action_id\":\"none\",\"confidence\":0.0,\"needs_confirmation\":true,\"reason\":\"\"}
-Acciones: open_vscode, open_spotify, open_youtube, open_youtube_music, open_chrome, open_airi_folder, open_discord, open_whatsapp, open_steam, close_vscode, close_spotify, close_discord, close_whatsapp, close_steam, close_chrome, none.
+Acciones: open_vscode, open_spotify, open_youtube, open_youtube_music, open_chrome, open_airi_folder, open_discord, open_whatsapp, open_steam, close_vscode, close_spotify, close_discord, close_whatsapp, close_steam, close_chrome, search_web, search_youtube, search_youtube_music, search_spotify, none.
 Si parece un comando permitido con errores de transcripcion, elige la accion mas probable y usa needs_confirmation=true.
 Cerrar una app siempre requiere needs_confirmation=true. Si no estas seguro usa confidence menor a 0.40. Si hay negacion usa action_id=none.
 Nunca inventes IDs, comandos, rutas ni URLs."""
@@ -61,8 +62,16 @@ class ActionRouter:
         special = unsupported_tab_request(text)
         if special is not None:
             return special
+        blocked = blocked_action_request(text)
+        if blocked is not None:
+            return blocked
+        if search_without_query(text):
+            return ActionResult("search_web", "Que quieres que busque?", "web_search_action", "warning")
+        search_decision = extract_search_decision(text)
+        if search_decision is not None:
+            return execute_action(search_decision)
         decision = match_deterministic(text)
-        if decision is None and not is_blocked_request(text) and self.ollama.is_configured():
+        if decision is None and not is_blocked_request(text) and not is_explanatory_request(text) and self.ollama.is_configured():
             decision = await self._classify_with_ollama(text)
         if decision is None or decision.action_id == "none" or decision.confidence < 0.40:
             return None
@@ -113,4 +122,6 @@ class ActionRouter:
         try: confidence = float(payload.get("confidence", 0.0))
         except (TypeError, ValueError): return None
         if not 0.0 <= confidence <= 1.0: return None
-        return ActionDecision(action_id if isinstance(action_id, str) else "none", confidence, payload.get("needs_confirmation") is True, "ollama")
+        query = payload.get("query")
+        safe_query = query.strip()[:200] if isinstance(query, str) else None
+        return ActionDecision(action_id if isinstance(action_id, str) else "none", confidence, payload.get("needs_confirmation") is True, "ollama", safe_query)

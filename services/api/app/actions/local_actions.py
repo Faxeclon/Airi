@@ -9,11 +9,13 @@ import webbrowser
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 ALLOWED_ACTIONS = {
     "open_vscode", "open_spotify", "open_youtube", "open_youtube_music", "open_chrome",
     "open_airi_folder", "open_discord", "open_whatsapp", "open_steam",
     "close_vscode", "close_spotify", "close_discord", "close_whatsapp", "close_steam", "close_chrome",
+    "search_web", "search_youtube", "search_youtube_music", "search_spotify",
 }
 
 ACTION_LABELS = {
@@ -23,6 +25,7 @@ ACTION_LABELS = {
     "open_whatsapp": "WhatsApp", "open_steam": "Steam", "close_vscode": "Visual Studio Code",
     "close_spotify": "Spotify", "close_discord": "Discord", "close_whatsapp": "WhatsApp",
     "close_steam": "Steam", "close_chrome": "Google Chrome",
+    "search_web": "Google", "search_youtube": "YouTube", "search_youtube_music": "YouTube Music", "search_spotify": "Spotify",
 }
 
 ACTION_ALIASES = {
@@ -59,6 +62,7 @@ PROCESS_NAMES = {
 
 NEGATION_MARKERS = ("no abras", "no abrir", "no quiero abrir", "evita abrir", "no ejecutes", "no ejecutar", "no abras nada", "no quiero que abras", "no cierres", "no cerrar", "no quiero cerrar")
 UNSAFE_MARKERS = ("borra", "borres", "elimina", "eliminar", "ejecuta este comando", "ejecutar este comando", "abre una url", "abre url", "mata procesos", "cierra procesos", "taskkill", "cierra calculadora", "cierra explorer", "cierra windows")
+EXPLANATION_MARKERS = ("explica", "explicame", "dime", "ayudame", "ayuda", "analiza", "resumen", "resume", "como", "por que", "que hago", "tutorial", "configurar", "instalar", "error", "errores", "problema", "falla", "no abre", "no funciona")
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,7 @@ class ActionDecision:
     confidence: float
     needs_confirmation: bool
     source: str
+    query: str | None = None
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,24 @@ def is_blocked_request(text: str) -> bool:
     return "url" in normalized or "ruta arbitraria" in normalized
 
 
+def is_explanatory_request(text: str) -> bool:
+    normalized = normalize_text(text)
+    if normalized.startswith(("busca ", "buscame ", "buscar ", "busqueme ")):
+        return False
+    return any(marker in normalized for marker in EXPLANATION_MARKERS)
+
+
+def blocked_action_request(text: str) -> ActionResult | None:
+    raw = text.lower().strip()
+    normalized = normalize_text(text)
+    has_arbitrary_target = bool(re.search(r"(?:https?://|www\.|[a-z]:\\|\\\\)", raw)) or "sitio random" in normalized
+    if has_arbitrary_target and any(verb in normalized for verb in ("abre", "abrir", "inicia", "pon")):
+        return ActionResult("none", "No puedo abrir URLs arbitrarias todavia. Puedo buscarlo en la web si quieres.", "web_search_action_blocked", "warning", reason="arbitrary_url")
+    if any(marker in normalized for marker in ("ejecuta este comando", "ejecutar este comando", "busca y borra", "busca y elimina")):
+        return ActionResult("none", "No puedo ejecutar comandos ni borrar archivos desde aqui.", "local_action_blocked", "warning", reason="unsafe_request")
+    return None
+
+
 def requests_other_instance(text: str) -> bool:
     normalized = normalize_text(text)
     return any(marker in normalized for marker in (
@@ -109,8 +132,82 @@ def unsupported_tab_request(text: str) -> ActionResult | None:
     return None
 
 
-def match_deterministic(text: str) -> ActionDecision | None:
+SEARCH_PATTERNS = (
+    ("search_youtube_music", ("youtube music", "musica de youtube")),
+    ("search_youtube", ("youtube", "yutub")),
+    ("search_spotify", ("spotify", "espotifai", "spoti")),
+)
+_SEARCH_TRIGGERS = ("busca", "buscame", "buscar", "pon", "busqueme")
+
+
+def _clean_search_query(value: str) -> str | None:
+    query = normalize_text(value)
+    if not query or len(query) > 200 or is_blocked_request(query):
+        return None
+    if re.search(r"(?:https?://|www\.|[a-z]:\\|\\\\)", query):
+        return None
+    return query
+
+
+def extract_search_decision(text: str) -> ActionDecision | None:
     if is_blocked_request(text):
+        return None
+    normalized = normalize_text(text)
+    search_prefixes = _SEARCH_TRIGGERS + ("abre youtube y busca", "abre youtube y pon", "abre youtube music y busca", "abre youtube music y pon", "abre spotify y busca", "abre spotify y pon")
+    if not normalized or not normalized.startswith(search_prefixes):
+        return None
+
+    web_match = re.match(r"^(?:busca|buscame|buscar|busqueme) (?:en )?(?:google|internet|web) (.+)$", normalized)
+    if web_match:
+        query = _clean_search_query(web_match.group(1))
+        if query:
+            return ActionDecision("search_web", 1.0, False, "deterministic_search", query=query)
+        return None
+
+    for action_id, platforms in SEARCH_PATTERNS:
+        for platform in platforms:
+            patterns = (
+                rf"^busca (?:en )?{re.escape(platform)} (.+)$",
+                rf"^buscame (?:en )?{re.escape(platform)} (.+)$",
+                rf"^buscar (?:en )?{re.escape(platform)} (.+)$",
+                rf"^pon (.+) en {re.escape(platform)}$",
+                rf"^busca (.+) en {re.escape(platform)}$",
+                rf"^buscame (.+) en {re.escape(platform)}$",
+                rf"^abre {re.escape(platform)} y (?:busca|pon|reproduce) (.+)$",
+            )
+            for pattern in patterns:
+                match = re.match(pattern, normalized)
+                if match:
+                    query = _clean_search_query(match.group(1))
+                    if query:
+                        return ActionDecision(action_id, 1.0, False, "deterministic_search", query=query)
+                    return None
+
+    query_match = re.match(r"^(?:busca|buscame|buscar|busqueme) (.+)$", normalized)
+    if query_match:
+        query = _clean_search_query(query_match.group(1))
+        if query:
+            return ActionDecision("search_web", 1.0, False, "deterministic_search", query=query)
+    return None
+
+
+def search_without_query(text: str) -> bool:
+    normalized = normalize_text(text)
+    return normalized in {"busca", "buscame", "buscar", "pon musica", "pon musica en spotify", "pon musica en youtube music", "busca en youtube", "busca en spotify", "busca en youtube music"}
+
+
+def _search_url(action_id: str, query: str) -> str:
+    encoded = quote_plus(query)
+    return {
+        "search_web": f"https://www.google.com/search?q={encoded}",
+        "search_youtube": f"https://www.youtube.com/results?search_query={encoded}",
+        "search_youtube_music": f"https://music.youtube.com/search?q={encoded}",
+        "search_spotify": f"https://open.spotify.com/search/{encoded}",
+    }[action_id]
+
+
+def match_deterministic(text: str) -> ActionDecision | None:
+    if is_blocked_request(text) or is_explanatory_request(text):
         return None
     normalized = normalize_text(text)
     match_text = normalized
@@ -145,6 +242,23 @@ def match_deterministic(text: str) -> ActionDecision | None:
 def execute_action(decision: ActionDecision, *, force: bool = False, request_other_instance: bool = False) -> ActionResult:
     action_id = decision.action_id
     label = ACTION_LABELS[action_id]
+    if action_id.startswith("search_"):
+        query = decision.query
+        if not query:
+            return ActionResult(action_id, "Que quieres que busque?", "local_action", "warning")
+        try:
+            used_desktop = False
+            if action_id == "search_spotify":
+                opened, used_desktop = _open_spotify_search(query)
+            else:
+                opened = _open_fixed_url(_search_url(action_id, query))
+        except Exception:
+            opened = False
+        if opened:
+            destination = ACTION_LABELS[action_id]
+            provider = "local_action" if used_desktop else "web_search_action"
+            return ActionResult(action_id, f"Listo, busque {query} en {destination}.", provider, "success")
+        return ActionResult(action_id, "No pude abrir la busqueda.", "web_search_action", "warning")
     process_name = PROCESS_NAMES.get(action_id)
     if action_id.startswith("open_") and process_name and not force and _is_process_running(process_name):
         if not request_other_instance and _focus_existing_app(action_id):
@@ -187,6 +301,8 @@ def confirmation_result(decision: ActionDecision) -> ActionResult:
 
 
 def _execute_target(action_id: str) -> bool:
+    if action_id.startswith("search_"):
+        return False
     if action_id == "open_youtube": return _open_fixed_url("https://www.youtube.com")
     if action_id == "open_youtube_music": return _open_fixed_url("https://music.youtube.com")
     if action_id == "open_airi_folder":
@@ -297,6 +413,20 @@ def _open_fixed_url(url: str) -> bool:
         try: os.startfile(url); return True
         except OSError: pass
     return bool(webbrowser.open(url))
+
+
+def _spotify_uri_supported() -> bool:
+    return os.name == "nt" and hasattr(os, "startfile")
+
+
+def _open_spotify_search(query: str) -> tuple[bool, bool]:
+    if _spotify_uri_supported():
+        try:
+            os.startfile(f"spotify:search:{quote(query, safe='')}")
+            return True, True
+        except OSError:
+            pass
+    return _open_fixed_url(_search_url("search_spotify", query)), False
 
 
 def _open_path(path: Path) -> bool:
