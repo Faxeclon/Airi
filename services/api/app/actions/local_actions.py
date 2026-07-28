@@ -1,9 +1,11 @@
-import os
+﻿import os
 import re
 import shutil
 import subprocess
+import unicodedata
 import webbrowser
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 
 ALLOWED_ACTIONS = {
@@ -26,69 +28,58 @@ ACTION_LABELS = {
 
 ACTION_ALIASES = {
     "open_youtube_music": (
-        "abre youtube music",
-        "abre yutub music",
-        "abre musica de youtube",
-        "abre youtube musica",
+        "abre youtube music", "abre yutub music", "abre musica de youtube",
+        "abre youtube musica", "pon youtube music",
     ),
     "open_vscode": (
-        "abre vscode",
-        "abre visual studio code",
-        "abre vs code",
-        "abre visual estudio code",
-        "abre mi ide",
-        "abre mi editor",
-        "quiero programar",
-        "vamos a programar",
-        "vamos a codear",
-        "abre el editor de codigo",
+        "abre vscode", "abre visual studio code", "abre vs code",
+        "abre visual estudio code", "abre visual estudio", "abre mi ide",
+        "abre mi editor", "abre el editor", "abre el ide", "quiero programar",
+        "vamos a programar", "vamos a codear", "vamos a codiar",
+        "abre el aire de programacion", "abre el editor de codigo",
     ),
     "open_spotify": (
-        "abre spotify",
-        "pon spotify",
-        "abre musica en spotify",
-        "quiero escuchar musica en spotify",
+        "abre spotify", "abre espotifai", "abre spoti", "pon spotify",
+        "abre musica en spotify", "quiero escuchar musica en spotify",
+        "pon musica", "abre musica", "quiero escuchar musica", "abre la musica",
     ),
     "open_youtube": (
-        "abre youtube",
-        "abre yutub",
-        "abre el youtube",
-        "pon youtube",
+        "abre youtube", "abre yutub", "abre yu tub", "abre videos",
+        "abre el youtube", "pon youtube",
     ),
     "open_chrome": (
-        "abre chrome",
-        "abre google chrome",
-        "abre navegador",
-        "abre el navegador",
+        "abre chrome", "abre google chrome", "abre crom", "abre google",
+        "abre navegador", "abre el navegador", "abre internet",
     ),
     "open_airi_folder": (
-        "abre el proyecto airi",
-        "abre la carpeta de airi",
-        "abre mi proyecto airi",
-        "abre el repo de airi",
-        "abre la carpeta del asistente",
+        "abre el proyecto airi", "abre la carpeta de airi", "abre mi proyecto airi",
+        "abre el repo de airi", "abre la carpeta del asistente",
+        "abre el proyecto del asistente",
     ),
 }
 
+AMBIGUOUS_ALIASES = {
+    "abre visual estudio", "abre mi editor", "abre el editor", "abre el ide",
+    "vamos a codiar", "abre el aire de programacion", "abre espotifai", "abre spoti",
+    "pon musica", "abre musica", "quiero escuchar musica", "abre la musica",
+    "abre yu tub", "abre videos", "abre crom", "abre google", "abre internet",
+    "abre el proyecto del asistente",
+}
+
+FUZZY_ALIASES = {
+    "abre visul studio", "abre visual estudio", "abre mi editor raro", "vamos a codiar",
+    "abre espotifai", "abre spoti", "pon musica", "abre musica", "quiero escuchar musica",
+    "abre la musica", "abre yu tub", "abre videos", "abre crom", "abre google", "abre internet",
+    "abre el proyecto del asistente", "abre la carpeta del asistente",
+}
+
 NEGATION_MARKERS = (
-    "no abras",
-    "no abrir",
-    "no quiero abrir",
-    "evita abrir",
-    "no ejecutes",
-    "no ejecutar",
-    "no abras nada",
-    "no quiero que abras",
+    "no abras", "no abrir", "no quiero abrir", "evita abrir", "no ejecutes",
+    "no ejecutar", "no abras nada", "no quiero que abras",
 )
 UNSAFE_MARKERS = (
-    "borra",
-    "borres",
-    "elimina",
-    "eliminar",
-    "ejecuta este comando",
-    "ejecutar este comando",
-    "abre una url",
-    "abre url",
+    "borra", "borres", "elimina", "eliminar", "ejecuta este comando",
+    "ejecutar este comando", "abre una url", "abre url",
 )
 
 
@@ -109,8 +100,6 @@ class ActionResult:
 
 
 def normalize_text(text: str) -> str:
-    import unicodedata
-
     without_accents = "".join(
         character
         for character in unicodedata.normalize("NFD", text.lower())
@@ -133,26 +122,35 @@ def is_blocked_request(text: str) -> bool:
 def match_deterministic(text: str) -> ActionDecision | None:
     if is_blocked_request(text):
         return None
-
     normalized = normalize_text(text)
     matches = [
-        (len(alias), action_id)
+        (len(alias), action_id, alias)
         for action_id, aliases in ACTION_ALIASES.items()
         for alias in aliases
         if alias in normalized
     ]
-    if not matches:
+    if matches:
+        longest = max(length for length, _, _ in matches)
+        strongest = [(action_id, alias) for length, action_id, alias in matches if length == longest]
+        action_ids = {action_id for action_id, _ in strongest}
+        if len(action_ids) == 1:
+            action_id, alias = strongest[0]
+            ambiguous = alias in AMBIGUOUS_ALIASES
+            return ActionDecision(action_id, 0.60 if ambiguous else 1.0, ambiguous, "deterministic")
+
+    fuzzy_matches = []
+    for action_id, aliases in ACTION_ALIASES.items():
+        for alias in aliases:
+            if alias not in FUZZY_ALIASES:
+                continue
+            fuzzy_matches.append((SequenceMatcher(None, normalized, alias).ratio(), action_id))
+    fuzzy_matches.sort(reverse=True)
+    if not fuzzy_matches or fuzzy_matches[0][0] < 0.72:
         return None
-    longest_match = max(length for length, _ in matches)
-    strongest = {action_id for length, action_id in matches if length == longest_match}
-    if len(strongest) != 1:
+    best_score, best_action = fuzzy_matches[0]
+    if len(fuzzy_matches) > 1 and best_score - fuzzy_matches[1][0] < 0.06:
         return None
-    return ActionDecision(
-        action_id=next(iter(strongest)),
-        confidence=1.0,
-        needs_confirmation=False,
-        source="deterministic",
-    )
+    return ActionDecision(best_action, min(best_score, 0.79), True, "fuzzy")
 
 
 def execute_action(decision: ActionDecision) -> ActionResult:
@@ -163,36 +161,15 @@ def execute_action(decision: ActionDecision) -> ActionResult:
     except OSError:
         executed = False
     except Exception:
-        return ActionResult(
-            action_id=action_id,
-            reply=f"No pude abrir {label}. Ocurrió un error inesperado.",
-            provider_used="local_action",
-            avatar_state="error",
-        )
-
+        return ActionResult(action_id, f"No pude abrir {label}. Ocurrio un error inesperado.", "local_action", "error")
     if executed:
-        return ActionResult(
-            action_id=action_id,
-            reply=f"Listo, abrí {label}.",
-            provider_used="local_action",
-            avatar_state="success",
-        )
-    return ActionResult(
-        action_id=action_id,
-        reply=f"No pude abrir {label}. Revisa si está instalado.",
-        provider_used="local_action",
-        avatar_state="warning",
-    )
+        return ActionResult(action_id, f"Listo, abri {label}.", "local_action", "success")
+    return ActionResult(action_id, f"No pude abrir {label}. Revisa si esta instalado.", "local_action", "warning")
 
 
 def confirmation_result(decision: ActionDecision) -> ActionResult:
     label = ACTION_LABELS[decision.action_id]
-    return ActionResult(
-        action_id=decision.action_id,
-        reply=f"¿Quieres que abra {label}?",
-        provider_used="local_action_pending",
-        avatar_state="warning",
-    )
+    return ActionResult(decision.action_id, f"Quieres que abra {label}?", "local_action_pending", "warning")
 
 
 def _execute_target(action_id: str) -> bool:
@@ -204,14 +181,11 @@ def _execute_target(action_id: str) -> bool:
         repo_root = Path(__file__).resolve().parents[4]
         return _open_path(repo_root) if repo_root.is_dir() else False
     if action_id == "open_vscode":
-        return _launch_from_path_or_command(
-            command="code",
-            paths=(
-                Path(os.getenv("LOCALAPPDATA", "")) / "Programs/Microsoft VS Code/Code.exe",
-                Path(os.getenv("PROGRAMFILES", "")) / "Microsoft VS Code/Code.exe",
-                Path(os.getenv("PROGRAMFILES(X86)", "")) / "Microsoft VS Code/Code.exe",
-            ),
-        )
+        return _launch_from_path_or_command("code", (
+            Path(os.getenv("LOCALAPPDATA", "")) / "Programs/Microsoft VS Code/Code.exe",
+            Path(os.getenv("PROGRAMFILES", "")) / "Microsoft VS Code/Code.exe",
+            Path(os.getenv("PROGRAMFILES(X86)", "")) / "Microsoft VS Code/Code.exe",
+        ))
     if action_id == "open_spotify":
         try:
             if hasattr(os, "startfile"):
@@ -219,22 +193,17 @@ def _execute_target(action_id: str) -> bool:
                 return True
         except OSError:
             pass
-        return _launch_from_paths(
-            (
-                Path(os.getenv("APPDATA", "")) / "Spotify/Spotify.exe",
-                Path(os.getenv("PROGRAMFILES", "")) / "Spotify/Spotify.exe",
-                Path(os.getenv("PROGRAMFILES(X86)", "")) / "Spotify/Spotify.exe",
-            )
-        )
+        return _launch_from_paths((
+            Path(os.getenv("APPDATA", "")) / "Spotify/Spotify.exe",
+            Path(os.getenv("PROGRAMFILES", "")) / "Spotify/Spotify.exe",
+            Path(os.getenv("PROGRAMFILES(X86)", "")) / "Spotify/Spotify.exe",
+        ))
     if action_id == "open_chrome":
-        return _launch_from_path_or_command(
-            command="chrome",
-            paths=(
-                Path(os.getenv("PROGRAMFILES", "")) / "Google/Chrome/Application/chrome.exe",
-                Path(os.getenv("PROGRAMFILES(X86)", "")) / "Google/Chrome/Application/chrome.exe",
-                Path(os.getenv("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
-            ),
-        ) or _open_fixed_url("https://www.google.com")
+        return _launch_from_path_or_command("chrome", (
+            Path(os.getenv("PROGRAMFILES", "")) / "Google/Chrome/Application/chrome.exe",
+            Path(os.getenv("PROGRAMFILES(X86)", "")) / "Google/Chrome/Application/chrome.exe",
+            Path(os.getenv("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+        )) or _open_fixed_url("https://www.google.com")
     return False
 
 

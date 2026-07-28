@@ -132,6 +132,13 @@ class ChatRuntimeService:
         self._gemini_fallback_to_local = self._env_bool("AIRI_GEMINI_FALLBACK_TO_LOCAL", True)
         self._mock_fallback_enabled = self._env_bool("AIRI_ENABLE_MOCK_FALLBACK", False)
 
+    @staticmethod
+    def _action_key(payload: ChatRuntimeRequest) -> str:
+        if payload.conversation_id:
+            return f"conversation:{payload.conversation_id}"
+        if payload.area_id or payload.project_id:
+            return f"context:{payload.area_id or '-'}:{payload.project_id or '-'}"
+        return "default"
     async def respond(self, payload: ChatRuntimeRequest) -> ChatRuntimeResponse:
         area = self._areas.get(payload.area_id)
         project = self._projects.get(payload.project_id)
@@ -142,7 +149,7 @@ class ChatRuntimeService:
             payload.project_id,
         )
         self._messages.create(conversation.id, "user", payload.message)
-        action_result = await self._actions.resolve(payload.message)
+        action_result = await self._actions.resolve(payload.message, key=self._action_key(payload))
         if action_result is not None:
             action_reply = sanitize_assistant_reply(action_result.reply)
             self._messages.create(conversation.id, "assistant", action_reply)
