@@ -87,61 +87,83 @@ export function ContextPanel({
 
       {expanded ? (
         <div className="context-drawer context-content">
-          <div className="context-grid">
-            <label>
-              Area
-              <select onChange={(event) => onAreaChange(event.target.value || null)} value={selectedAreaId ?? ""}>
-                {areas.map((area) => (
-                  <option key={area.id} value={area.id}>{area.name}</option>
-                ))}
+          <section className="context-section context-section-current">
+            <div className="context-section-heading">
+              <span>Contexto actual</span>
+              <small>Organiza la conversación</small>
+            </div>
+            <div className="context-grid">
+              <label>
+                Area
+                <select onChange={(event) => onAreaChange(event.target.value || null)} value={selectedAreaId ?? ""}>
+                  {areas.map((area) => (
+                    <option key={area.id} value={area.id}>{area.name}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Proyecto
+                <select onChange={(event) => onProjectChange(event.target.value || null)} value={selectedProjectId ?? ""}>
+                  {projects.length === 0 ? <option value="">Sin proyectos</option> : null}
+                  {projects.map((project) => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </section>
+
+          <section className="context-section provider-section">
+            <div className="context-section-heading">
+              <span>Modelo IA</span>
+              <small>Elige cómo responde Airi</small>
+            </div>
+            <label className="mode-select">
+              Proveedor
+              <select onChange={(event) => onAiModeChange(event.target.value as AiMode)} value={aiMode}>
+                <option value="auto">Auto</option>
+                <option value="gemini">Gemini</option>
+                <option value="ollama">Ollama local</option>
+                <option value="mock">Mock</option>
+                <option disabled value="codex">Codex (futuro)</option>
+                <option disabled value="claude">Claude (futuro)</option>
               </select>
             </label>
+          </section>
 
-            <label>
-              Proyecto
-              <select onChange={(event) => onProjectChange(event.target.value || null)} value={selectedProjectId ?? ""}>
-                {projects.length === 0 ? <option value="">Sin proyectos</option> : null}
-                {projects.map((project) => (
-                  <option key={project.id} value={project.id}>{project.name}</option>
-                ))}
-              </select>
+          <section className="context-section voice-section">
+            <div className="context-section-heading">
+              <span>Voz</span>
+              <small>ElevenLabs</small>
+            </div>
+            <label className="voice-toggle">
+              <span className="voice-label">Voz <small>{ttsEnabled ? "Activada" : "Desactivada"}</small></span>
+              <input
+                checked={ttsEnabled}
+                onChange={(event) => onTtsEnabledChange(event.target.checked)}
+                type="checkbox"
+              />
             </label>
-          </div>
+          </section>
 
-          <label className="mode-select">
-            Modo IA
-            <select onChange={(event) => onAiModeChange(event.target.value as AiMode)} value={aiMode}>
-              <option value="auto">Auto</option>
-              <option value="gemini">Gemini</option>
-              <option value="ollama">Ollama local</option>
-              <option value="mock">Mock</option>
-              <option disabled value="codex">Codex (futuro)</option>
-              <option disabled value="claude">Claude (futuro)</option>
-            </select>
-          </label>
-
-          <label className="voice-toggle">
-            <span>Voz</span>
-            <input
-              checked={ttsEnabled}
-              onChange={(event) => onTtsEnabledChange(event.target.checked)}
-              type="checkbox"
-            />
-          </label>
-
-          <div className="compact-tabs" aria-label="Vistas pendientes">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button key={tab.id} type="button" title={tab.label}>
-                  <Icon aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-
+          <section className="context-section views-section">
+            <div className="context-section-heading">
+              <span>Accesos rápidos</span>
+              <small>Próximamente</small>
+            </div>
+            <div className="compact-tabs" aria-label="Vistas pendientes">
+              {tabs.map((tab) => {
+                const Icon = tab.icon;
+                return (
+                  <button key={tab.id} type="button" title={tab.label}>
+                    <Icon aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
           {import.meta.env.DEV && onAvatarStatePreview ? (
             <section className="avatar-test-panel" aria-label="Probar avatar">
               <div className="avatar-test-title">Probar avatar</div>

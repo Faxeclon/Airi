@@ -89,7 +89,7 @@ export function AiriOverlay({
 }: AiriOverlayProps) {
   return (
     <main className="overlay-stage">
-      <section className="airi-overlay" aria-label="Airi Overlay">
+      <section className={`airi-overlay ${contextExpanded ? "context-open" : ""}`} aria-label="Airi Overlay">
         <AvatarWidget state={avatarState} />
         <div className="overlay-surface">
           <div className="overlay-header">

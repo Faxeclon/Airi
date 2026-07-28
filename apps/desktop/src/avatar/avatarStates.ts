@@ -1,4 +1,4 @@
-﻿import type { OverlayAvatarState } from "../types/avatar";
+import type { OverlayAvatarState } from "../types/avatar";
 
 export type AvatarMotionConfig = {
   group: string;
@@ -110,13 +110,14 @@ export const AVATAR_STATE_DEFINITIONS: Record<OverlayAvatarState, AvatarStateDef
     className: "avatar-speaking",
     label: "Speaking",
     motion: {
+      // TTS uses the calm idle motion; CSS provides the speaking presence.
       group: "",
-      index: 5,
+      index: 3,
       priority: 3,
       stopBeforePlay: true,
-      delayAfterStopMs: 80,
+      delayAfterStopMs: 100,
     },
-    expressions: ["talk", "speaking", "happy", "normal"],
+    expressions: ["normal", "idle", "default"],
   },
   coding: {
     className: "avatar-coding",
