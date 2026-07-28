@@ -34,7 +34,7 @@ export type ChatRuntimeResponse = {
   conversation_id: string;
   provider_used: string;
   intent: IntentName;
-  avatar_state: "success" | "error";
+  avatar_state: "success" | "warning" | "error";
   area_id?: string | null;
   area_name?: string | null;
   project_id?: string | null;

@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 
 from services.api.app.adapters.gemini import GeminiRuntimeProvider
 from services.api.app.adapters.ollama import OllamaRuntimeProvider
+from services.api.app.actions.action_router import ActionRouter
 from services.api.app.repositories.area_repository import AreaRepository
 from services.api.app.repositories.conversation_repository import ConversationRepository
 from services.api.app.repositories.memory_repository import MemoryRepository
@@ -50,6 +51,7 @@ intent_service = IntentService()
 memory_service = MemoryService(memory_repository)
 gemini_runtime_provider = GeminiRuntimeProvider()
 ollama_runtime_provider = OllamaRuntimeProvider()
+action_router = ActionRouter(ollama_runtime_provider)
 chat_mock_service = ChatMockService(
     area_repository,
     project_repository,
@@ -66,6 +68,7 @@ chat_runtime_service = ChatRuntimeService(
     memory_service,
     gemini_runtime_provider,
     ollama_runtime_provider,
+    action_router,
 )
 
 

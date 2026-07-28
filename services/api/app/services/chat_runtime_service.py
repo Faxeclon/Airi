@@ -3,6 +3,7 @@ import re
 
 from services.api.app.adapters.gemini import GeminiRuntimeProvider
 from services.api.app.adapters.ollama import OllamaRuntimeError, OllamaRuntimeProvider
+from services.api.app.actions.action_router import ActionRouter
 from services.api.app.models import (
     ChatMessage,
     ChatRequest,
@@ -115,6 +116,7 @@ class ChatRuntimeService:
         memory_service: MemoryService,
         gemini_provider: GeminiRuntimeProvider,
         ollama_provider: OllamaRuntimeProvider,
+        action_router: ActionRouter,
     ) -> None:
         self._areas = area_repository
         self._projects = project_repository
@@ -124,6 +126,7 @@ class ChatRuntimeService:
         self._memory = memory_service
         self._gemini = gemini_provider
         self._ollama = ollama_provider
+        self._actions = action_router
         self._default_provider = os.getenv("AIRI_AI_PROVIDER", "mock").strip().lower()
         self._local_provider = os.getenv("AIRI_LOCAL_AI_PROVIDER", "ollama").strip().lower()
         self._gemini_fallback_to_local = self._env_bool("AIRI_GEMINI_FALLBACK_TO_LOCAL", True)
@@ -139,6 +142,24 @@ class ChatRuntimeService:
             payload.project_id,
         )
         self._messages.create(conversation.id, "user", payload.message)
+        action_result = await self._actions.resolve(payload.message)
+        if action_result is not None:
+            action_reply = sanitize_assistant_reply(action_result.reply)
+            self._messages.create(conversation.id, "assistant", action_reply)
+            return ChatRuntimeResponse(
+                reply=action_reply,
+                conversation_id=conversation.id,
+                provider_used=action_result.provider_used,
+                intent=intent,
+                avatar_state=action_result.avatar_state,
+                area_id=area.id if area else payload.area_id,
+                area_name=area.name if area else None,
+                project_id=project.id if project else payload.project_id,
+                project_name=project.name if project else None,
+                memory_saved=False,
+                memory_blocked=False,
+            )
+
         saved_memory, blocked_memory = self._memory.detect_and_store_from_chat(
             payload.message,
             payload.area_id,
