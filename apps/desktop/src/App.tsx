@@ -4,7 +4,7 @@ import { AiriOverlay } from "./components/AiriOverlay";
 import { getTtsConfig, speakText, stopSpeech } from "./services/ttsClient";
 import { createWavBlob, transcribeAudio } from "./services/sttClient";
 import type { OverlayAvatarState } from "./types/avatar";
-import type { AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, MemoryResponse, ProjectResponse } from "./types/context";
+import type { ActionEvent, AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, MemoryResponse, ProjectResponse } from "./types/context";
 
 const API_BASE_URL = import.meta.env.VITE_AIRI_API_BASE_URL ?? "http://127.0.0.1:8787";
 const TTS_ENABLED_STORAGE_KEY = "airi_tts_enabled";
@@ -37,6 +37,7 @@ export function App() {
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [memories, setMemories] = useState<MemoryResponse[]>([]);
   const [globalMemories, setGlobalMemories] = useState<MemoryResponse[]>([]);
+  const [actionEvents, setActionEvents] = useState<ActionEvent[]>([]);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [newAreaName, setNewAreaName] = useState("");
@@ -464,6 +465,9 @@ export function App() {
       });
 
       setConversationId(response.conversation_id);
+      if (response.action_event) {
+        setActionEvents((current) => [response.action_event as ActionEvent, ...current].slice(0, 10));
+      }
       setMessages((current) => [
         ...current,
         { role: "assistant", author: "Airi", content: response.reply },
@@ -499,6 +503,7 @@ export function App() {
       draft={draft}
       error={error}
       globalMemories={globalMemories}
+      actionEvents={actionEvents}
       isSending={isSending}
       isRecording={isRecording}
       isTranscribing={isTranscribing}

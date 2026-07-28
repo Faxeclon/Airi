@@ -41,6 +41,17 @@ export type ChatRuntimeResponse = {
   project_name?: string | null;
   memory_saved: boolean;
   memory_blocked: boolean;
+  action_event?: ActionEvent | null;
+};
+
+export type ActionEvent = {
+  id: string;
+  timestamp: string;
+  type: "open_app" | "close_app" | "focus_app" | "search" | "blocked" | "confirmation" | "cancelled" | "error";
+  label: string;
+  description: string;
+  status: "success" | "warning" | "error" | "pending" | "blocked";
+  source: "local_action" | "web_search_action";
 };
 
 export type ChatEntry = {

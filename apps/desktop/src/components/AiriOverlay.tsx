@@ -4,7 +4,7 @@ import { ContextPanel } from "./ContextPanel";
 import { LastResponse } from "./LastResponse";
 import { QuickInput } from "./QuickInput";
 import type { OverlayAvatarState } from "../types/avatar";
-import type { AiMode, AreaResponse, ChatEntry, MemoryResponse, ProjectResponse } from "../types/context";
+import type { ActionEvent, AiMode, AreaResponse, ChatEntry, MemoryResponse, ProjectResponse } from "../types/context";
 
 type AiriOverlayProps = {
   areas: AreaResponse[];
@@ -14,6 +14,7 @@ type AiriOverlayProps = {
   projects: ProjectResponse[];
   memories: MemoryResponse[];
   globalMemories: MemoryResponse[];
+  actionEvents: ActionEvent[];
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -58,6 +59,7 @@ export function AiriOverlay({
   projects,
   memories,
   globalMemories,
+  actionEvents,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -125,6 +127,7 @@ export function AiriOverlay({
             areas={areas}
             expanded={contextExpanded}
             globalMemories={globalMemories}
+            actionEvents={actionEvents}
             memories={memories}
             newAreaName={newAreaName}
             newGlobalMemoryContent={newGlobalMemoryContent}

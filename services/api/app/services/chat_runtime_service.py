@@ -1,14 +1,18 @@
 import os
 import re
+from datetime import datetime, timezone
+from uuid import uuid4
 
 from services.api.app.adapters.gemini import GeminiRuntimeProvider
 from services.api.app.adapters.ollama import OllamaRuntimeError, OllamaRuntimeProvider
 from services.api.app.actions.action_router import ActionRouter
+from services.api.app.actions.local_actions import ACTION_LABELS
 from services.api.app.models import (
     ChatMessage,
     ChatRequest,
     ChatRuntimeRequest,
     ChatRuntimeResponse,
+    ActionEvent,
     IntentName,
     Memory,
 )
@@ -165,6 +169,7 @@ class ChatRuntimeService:
                 project_name=project.name if project else None,
                 memory_saved=False,
                 memory_blocked=False,
+                action_event=self._build_action_event(action_result),
             )
 
         saved_memory, blocked_memory = self._memory.detect_and_store_from_chat(
@@ -214,6 +219,46 @@ class ChatRuntimeService:
             project_name=project.name if project else None,
             memory_saved=saved_memory is not None,
             memory_blocked=blocked_memory,
+        )
+
+    @staticmethod
+    def _build_action_event(result) -> ActionEvent:
+        action_id = result.action_id
+        if result.reason == "cancelled":
+            event_type = "cancelled"
+            status = "warning"
+        elif result.provider_used == "web_search_action_blocked" or result.reason in {"arbitrary_url", "unsafe_request"}:
+            event_type = "blocked"
+            status = "blocked"
+        elif result.requires_confirmation or result.provider_used == "local_action_pending":
+            event_type = "confirmation"
+            status = "pending"
+        elif result.avatar_state == "error":
+            event_type = "error"
+            status = "error"
+        elif action_id.startswith("search_"):
+            event_type = "search"
+            status = "success" if result.avatar_state == "success" else "warning"
+        elif action_id.startswith("close_"):
+            event_type = "close_app"
+            status = "success" if result.avatar_state == "success" else "warning"
+        elif result.reason in {"focus_failed", "explicit_other_instance"} or "frente" in result.reply.lower():
+            event_type = "focus_app"
+            status = "success" if result.avatar_state == "success" else "warning"
+        else:
+            event_type = "open_app"
+            status = "success" if result.avatar_state == "success" else "warning"
+
+        source = "web_search_action" if result.provider_used.startswith("web_search_action") else "local_action"
+        label = "URL arbitraria" if event_type == "blocked" and result.reason == "arbitrary_url" else ACTION_LABELS.get(action_id, "Accion local")
+        return ActionEvent(
+            id=str(uuid4()),
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            type=event_type,
+            label=label,
+            description=result.reply,
+            status=status,
+            source=source,
         )
 
     async def _generate_reply(

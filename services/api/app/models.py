@@ -139,6 +139,16 @@ class ChatRuntimeRequest(BaseModel):
     provider: ChatProvider = "auto"
 
 
+class ActionEvent(BaseModel):
+    id: str
+    timestamp: str
+    type: Literal["open_app", "close_app", "focus_app", "search", "blocked", "confirmation", "cancelled", "error"]
+    label: str
+    description: str
+    status: Literal["success", "warning", "error", "pending", "blocked"]
+    source: Literal["local_action", "web_search_action"]
+
+
 class ChatRuntimeResponse(BaseModel):
     reply: str
     conversation_id: str
@@ -151,6 +161,7 @@ class ChatRuntimeResponse(BaseModel):
     project_name: str | None = None
     memory_saved: bool = False
     memory_blocked: bool = False
+    action_event: ActionEvent | None = None
 
 
 class ChatRequest(BaseModel):

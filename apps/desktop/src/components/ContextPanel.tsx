@@ -1,8 +1,9 @@
 import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { SUPPORTED_AVATAR_STATES } from "../avatar/avatarStates";
+import { ActionHistory } from "./ActionHistory";
 import type { OverlayAvatarState } from "../types/avatar";
-import type { AiMode, AreaResponse, MemoryResponse, ProjectResponse } from "../types/context";
+import type { ActionEvent, AiMode, AreaResponse, MemoryResponse, ProjectResponse } from "../types/context";
 
 type ContextPanelProps = {
   expanded: boolean;
@@ -10,6 +11,7 @@ type ContextPanelProps = {
   projects: ProjectResponse[];
   memories: MemoryResponse[];
   globalMemories: MemoryResponse[];
+  actionEvents: ActionEvent[];
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -51,6 +53,7 @@ export function ContextPanel({
   projects,
   memories,
   globalMemories,
+  actionEvents,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -205,6 +208,8 @@ export function ContextPanel({
               ))}
             </div>
           </section>
+
+          <ActionHistory events={actionEvents} />
 
           <section className="memory-box" aria-label="Memorias del contexto actual">
             <div>

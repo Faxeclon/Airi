@@ -1680,6 +1680,75 @@ button {
   overflow-y: auto;
 }
 
+.action-history {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(96, 165, 250, 0.16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.58);
+}
+
+.action-history-list {
+  display: grid;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.action-history-item {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.action-status-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.12);
+}
+
+.action-status-success .action-status-dot { background: #22c7b8; }
+.action-status-pending .action-status-dot,
+.action-status-warning .action-status-dot { background: #f2b84b; }
+.action-status-blocked .action-status-dot,
+.action-status-error .action-status-dot { background: #ef8f9b; }
+
+.action-history-copy { min-width: 0; }
+.action-history-copy strong {
+  display: block;
+  overflow: hidden;
+  color: var(--text-primary, #263a52);
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-history-copy p {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-secondary, #60758a);
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-history-item time {
+  color: var(--text-muted, #7890a6);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
 .context-panel.expanded .context-section {
   gap: 7px;
   padding: 8px;

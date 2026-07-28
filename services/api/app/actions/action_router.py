@@ -55,7 +55,7 @@ class ActionRouter:
             if self._is_negative_confirmation(text):
                 self.pending.pop(key, None)
                 reply = "Entendido, no la cerrare." if pending.action_type == "close" else "Entendido, no abrire otra ventana."
-                return ActionResult(pending.action_id, reply, "local_action_pending", "warning", action_type=pending.action_type)
+                return ActionResult(pending.action_id, reply, "local_action_pending", "warning", action_type=pending.action_type, reason="cancelled")
             self.pending.pop(key, None)
         if self._is_positive_confirmation(text) or self._is_negative_confirmation(text):
             return None
