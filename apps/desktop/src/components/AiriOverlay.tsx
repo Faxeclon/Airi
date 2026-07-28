@@ -4,7 +4,7 @@ import { ContextPanel } from "./ContextPanel";
 import { LastResponse } from "./LastResponse";
 import { QuickInput } from "./QuickInput";
 import type { OverlayAvatarState } from "../types/avatar";
-import type { ActionEvent, AiMode, AreaResponse, ChatEntry, MemoryResponse, ProjectResponse } from "../types/context";
+import type { ActionEvent, AiMode, AreaResponse, ChatEntry, HotkeyConfig, MemoryResponse, PendingVoiceCommand, ProjectResponse } from "../types/context";
 
 type AiriOverlayProps = {
   areas: AreaResponse[];
@@ -15,6 +15,8 @@ type AiriOverlayProps = {
   memories: MemoryResponse[];
   globalMemories: MemoryResponse[];
   actionEvents: ActionEvent[];
+  gamingMode: boolean;
+  hotkey: HotkeyConfig;
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -27,6 +29,7 @@ type AiriOverlayProps = {
   newGlobalMemoryContent: string;
   draft: string;
   lastResponse: ChatEntry | null;
+  pendingVoiceCommand: PendingVoiceCommand | null;
   avatarState: OverlayAvatarState;
   error: string | null;
   contextExpanded: boolean;
@@ -34,8 +37,10 @@ type AiriOverlayProps = {
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
   onAiModeChange: (mode: AiMode) => void;
+  onGamingModeChange: (enabled: boolean) => void;
   onTtsEnabledChange: (enabled: boolean) => void;
   onAvatarStatePreview?: (state: OverlayAvatarState) => void;
+  onPttDebug?: () => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
   onNewMemoryContentChange: (value: string) => void;
@@ -49,6 +54,8 @@ type AiriOverlayProps = {
   onDeleteMemory: (memoryId: string) => void;
   onDeleteGlobalMemory: (memoryId: string) => void;
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
+  onUsePendingVoiceCommand: () => void;
+  onDiscardPendingVoiceCommand: () => void;
 };
 
 export function AiriOverlay({
@@ -60,6 +67,8 @@ export function AiriOverlay({
   memories,
   globalMemories,
   actionEvents,
+  gamingMode,
+  hotkey,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -72,6 +81,7 @@ export function AiriOverlay({
   newGlobalMemoryContent,
   draft,
   lastResponse,
+  pendingVoiceCommand,
   avatarState,
   error,
   contextExpanded,
@@ -79,8 +89,10 @@ export function AiriOverlay({
   onAreaChange,
   onProjectChange,
   onAiModeChange,
+  onGamingModeChange,
   onTtsEnabledChange,
   onAvatarStatePreview,
+  onPttDebug,
   onNewAreaNameChange,
   onNewProjectNameChange,
   onNewMemoryContentChange,
@@ -94,6 +106,8 @@ export function AiriOverlay({
   onDeleteMemory,
   onDeleteGlobalMemory,
   onSendMessage,
+  onUsePendingVoiceCommand,
+  onDiscardPendingVoiceCommand,
 }: AiriOverlayProps) {
   return (
     <main className="overlay-stage">
@@ -109,6 +123,19 @@ export function AiriOverlay({
           </div>
 
           <LastResponse lastResponse={lastResponse} status={avatarState} error={error} />
+
+          {pendingVoiceCommand ? (
+            <section className="pending-voice-command" aria-label="Comando de voz pendiente">
+              <div>
+                <strong>Comando de voz pendiente</strong>
+                <p>{pendingVoiceCommand.text}</p>
+              </div>
+              <div className="pending-voice-actions">
+                <button type="button" onClick={onUsePendingVoiceCommand}>Usar</button>
+                <button type="button" onClick={onDiscardPendingVoiceCommand}>Descartar</button>
+              </div>
+            </section>
+          ) : null}
 
           <QuickInput
             avatarState={avatarState}
@@ -128,13 +155,17 @@ export function AiriOverlay({
             expanded={contextExpanded}
             globalMemories={globalMemories}
             actionEvents={actionEvents}
+            gamingMode={gamingMode}
+            hotkey={hotkey}
             memories={memories}
             newAreaName={newAreaName}
             newGlobalMemoryContent={newGlobalMemoryContent}
             newMemoryContent={newMemoryContent}
             newProjectName={newProjectName}
             onAiModeChange={onAiModeChange}
+            onGamingModeChange={onGamingModeChange}
             onAvatarStatePreview={onAvatarStatePreview}
+            onPttDebug={onPttDebug}
             onAreaChange={onAreaChange}
             onCreateArea={onCreateArea}
             onCreateGlobalMemory={onCreateGlobalMemory}

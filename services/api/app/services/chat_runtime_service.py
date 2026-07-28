@@ -153,7 +153,7 @@ class ChatRuntimeService:
             payload.project_id,
         )
         self._messages.create(conversation.id, "user", payload.message)
-        action_result = await self._actions.resolve(payload.message, key=self._action_key(payload))
+        action_result = await self._actions.resolve(payload.message, key=self._action_key(payload), gaming_mode=payload.gaming_mode)
         if action_result is not None:
             action_reply = sanitize_assistant_reply(action_result.reply)
             self._messages.create(conversation.id, "assistant", action_reply)

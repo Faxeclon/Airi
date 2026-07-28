@@ -4,7 +4,7 @@ import { useState } from "react";
 import { SUPPORTED_AVATAR_STATES } from "../avatar/avatarStates";
 import { ActionHistory } from "./ActionHistory";
 import type { OverlayAvatarState } from "../types/avatar";
-import type { ActionEvent, AiMode, AreaResponse, MemoryResponse, ProjectResponse } from "../types/context";
+import type { ActionEvent, AiMode, AreaResponse, HotkeyConfig, MemoryResponse, ProjectResponse } from "../types/context";
 
 type ContextPanelProps = {
   expanded: boolean;
@@ -13,6 +13,8 @@ type ContextPanelProps = {
   memories: MemoryResponse[];
   globalMemories: MemoryResponse[];
   actionEvents: ActionEvent[];
+  gamingMode: boolean;
+  hotkey: HotkeyConfig;
   selectedAreaId: string | null;
   selectedProjectId: string | null;
   selectedAreaName: string;
@@ -27,8 +29,10 @@ type ContextPanelProps = {
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
   onAiModeChange: (mode: AiMode) => void;
+  onGamingModeChange: (enabled: boolean) => void;
   onTtsEnabledChange: (enabled: boolean) => void;
   onAvatarStatePreview?: (state: OverlayAvatarState) => void;
+  onPttDebug?: () => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
   onNewMemoryContentChange: (value: string) => void;
@@ -64,6 +68,8 @@ export function ContextPanel({
   memories,
   globalMemories,
   actionEvents,
+  gamingMode,
+  hotkey,
   selectedAreaId,
   selectedProjectId,
   selectedAreaName,
@@ -78,8 +84,10 @@ export function ContextPanel({
   onAreaChange,
   onProjectChange,
   onAiModeChange,
+  onGamingModeChange,
   onTtsEnabledChange,
   onAvatarStatePreview,
+  onPttDebug,
   onNewAreaNameChange,
   onNewProjectNameChange,
   onNewMemoryContentChange,
@@ -177,6 +185,14 @@ export function ContextPanel({
               />
             </label>
           </section>
+          <section className="gaming-mode-card" aria-label="Modo juego">
+            <label className="voice-toggle gaming-mode-toggle">
+              <span className="voice-label">Modo juego <small>{gamingMode ? "Activo" : "Inactivo"}</small></span>
+              <input checked={gamingMode} onChange={(event) => onGamingModeChange(event.target.checked)} type="checkbox" />
+            </label>
+            <p>Evita que Airi robe el foco mientras juegas.</p>
+            <small>{hotkey === "Unavailable" ? "Hotkey global no disponible" : `Hotkey: ${hotkey === "Scroll Lock" ? "Bloq Despl / Scroll Lock" : hotkey}`}</small>
+          </section>
           </> : null}
 
           {activeTab === "dev" ? <>
@@ -207,6 +223,12 @@ export function ContextPanel({
                   </button>
                 ))}
               </div>
+            </section>
+          ) : null}
+          {import.meta.env.DEV && onPttDebug ? (
+            <section className="avatar-test-panel" aria-label="Probar evento PTT">
+              <div className="avatar-test-title">Diagnóstico PTT</div>
+              <button type="button" onClick={onPttDebug}>Probar evento PTT</button>
             </section>
           ) : null}
           </> : null}

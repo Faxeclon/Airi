@@ -40,7 +40,7 @@ class ActionRouter:
     ollama: OllamaRuntimeProvider
     pending: dict[str, PendingLocalAction] = field(default_factory=dict)
 
-    async def resolve(self, text: str, *, key: str = "default") -> ActionResult | None:
+    async def resolve(self, text: str, *, key: str = "default", gaming_mode: bool = False) -> ActionResult | None:
         now = time.monotonic()
         pending = self.pending.get(key)
         if pending is not None and now - pending.created_at > PENDING_TTL_SECONDS:
@@ -54,7 +54,7 @@ class ActionRouter:
                 return execute_action(ActionDecision(pending.action_id, 1.0, False, "confirmation"), force=True)
             if self._is_negative_confirmation(text):
                 self.pending.pop(key, None)
-                reply = "Entendido, no la cerrare." if pending.action_type == "close" else "Entendido, no abrire otra ventana."
+                reply = "Entendido, no la cerrare." if pending.action_type == "close" else "Entendido, no ejecutare esa accion."
                 return ActionResult(pending.action_id, reply, "local_action_pending", "warning", action_type=pending.action_type, reason="cancelled")
             self.pending.pop(key, None)
         if self._is_positive_confirmation(text) or self._is_negative_confirmation(text):
@@ -69,6 +69,8 @@ class ActionRouter:
             return ActionResult("search_web", "Que quieres que busque?", "web_search_action", "warning")
         search_decision = extract_search_decision(text)
         if search_decision is not None:
+            if gaming_mode:
+                return self._save_gaming_confirmation(key, text, search_decision, now)
             return execute_action(search_decision)
         decision = match_deterministic(text)
         if decision is None and not is_blocked_request(text) and not is_explanatory_request(text) and self.ollama.is_configured():
@@ -83,9 +85,24 @@ class ActionRouter:
             result = confirmation_result(decision)
             self._save_pending(key, text, decision, result, now)
             return result
+        if gaming_mode and (decision.action_id.startswith("open_") or decision.action_id.startswith("search_")):
+            return self._save_gaming_confirmation(key, text, decision, now)
         result = execute_action(decision, request_other_instance=requests_other_instance(text))
         if result.requires_confirmation:
             self._save_pending(key, text, decision, result, now)
+        return result
+
+    def _save_gaming_confirmation(self, key: str, text: str, decision: ActionDecision, now: float) -> ActionResult:
+        result = ActionResult(
+            decision.action_id,
+            "Esa accion puede cambiar el foco. Quieres que la ejecute?",
+            "local_action_pending",
+            "warning",
+            True,
+            "open_again",
+            "gaming_focus_confirmation",
+        )
+        self._save_pending(key, text, decision, result, now)
         return result
 
     def _save_pending(self, key: str, text: str, decision: ActionDecision, result: ActionResult, now: float) -> None:

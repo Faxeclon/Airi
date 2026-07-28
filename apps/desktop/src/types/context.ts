@@ -44,10 +44,18 @@ export type ChatRuntimeResponse = {
   action_event?: ActionEvent | null;
 };
 
+export type HotkeyConfig = "Scroll Lock" | "Pause" | "F13" | "Unavailable";
+
+export type PendingVoiceCommand = {
+  text: string;
+  createdAt: string;
+  source: "background_hotkey";
+};
+
 export type ActionEvent = {
   id: string;
   timestamp: string;
-  type: "open_app" | "close_app" | "focus_app" | "search" | "blocked" | "confirmation" | "cancelled" | "error";
+  type: "open_app" | "close_app" | "focus_app" | "search" | "voice" | "blocked" | "confirmation" | "cancelled" | "error";
   label: string;
   description: string;
   status: "success" | "warning" | "error" | "pending" | "blocked";

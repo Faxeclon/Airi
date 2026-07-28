@@ -137,6 +137,7 @@ class ChatRuntimeRequest(BaseModel):
     project_id: str | None = None
     conversation_id: str | None = None
     provider: ChatProvider = "auto"
+    gaming_mode: bool = False
 
 
 class ActionEvent(BaseModel):

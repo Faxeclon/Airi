@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { AiriOverlay } from "./components/AiriOverlay";
 import { getTtsConfig, speakText, stopSpeech } from "./services/ttsClient";
 import { createWavBlob, transcribeAudio } from "./services/sttClient";
 import type { OverlayAvatarState } from "./types/avatar";
-import type { ActionEvent, AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, MemoryResponse, ProjectResponse } from "./types/context";
+import type { ActionEvent, AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, HotkeyConfig, MemoryResponse, PendingVoiceCommand, ProjectResponse } from "./types/context";
 
 const API_BASE_URL = import.meta.env.VITE_AIRI_API_BASE_URL ?? "http://127.0.0.1:8787";
 const TTS_ENABLED_STORAGE_KEY = "airi_tts_enabled";
+const GAMING_MODE_STORAGE_KEY = "airi_gaming_mode_enabled";
+const PENDING_VOICE_COMMAND_STORAGE_KEY = "airi_pending_voice_command";
+const AIRI_GLOBAL_PTT_MAX_SECONDS = 12;
+const AIRI_GLOBAL_PTT_DEBOUNCE_MS = 500;
+
+type RecordingContext = {
+  source: "manual_button" | "global_hotkey";
+  startedWhileWindowVisible: boolean;
+  startedWhileGamingMode: boolean;
+};
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -57,6 +68,16 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [contextExpanded, setContextExpanded] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>("auto");
+  const [gamingMode, setGamingMode] = useState(false);
+  const [hotkey, setHotkey] = useState<HotkeyConfig>("Scroll Lock");
+  const [pendingVoiceCommand, setPendingVoiceCommand] = useState<PendingVoiceCommand | null>(() => {
+    try {
+      const stored = window.localStorage.getItem(PENDING_VOICE_COMMAND_STORAGE_KEY);
+      return stored ? JSON.parse(stored) as PendingVoiceCommand : null;
+    } catch {
+      return null;
+    }
+  });
   const [isSending, setIsSending] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -72,6 +93,14 @@ export function App() {
   const recordedChunksRef = useRef<Float32Array[]>([]);
   const recordingSampleRateRef = useRef(48000);
   const recordingStartedAtRef = useRef(0);
+  const toggleRecordingRef = useRef<() => void>(() => undefined);
+  const recordingSourceRef = useRef<"manual_button" | "global_hotkey">("manual_button");
+  const isWindowVisibleRef = useRef(true);
+  const globalPttTimeoutRef = useRef<number | null>(null);
+  const lastGlobalPttEventAtRef = useRef(0);
+  const isRecordingRef = useRef(false);
+  const gamingModeRef = useRef(false);
+  const currentRecordingContextRef = useRef<RecordingContext | null>(null);
 
   const selectedArea = useMemo(
     () => areas.find((area) => area.id === selectedAreaId) ?? null,
@@ -99,6 +128,73 @@ export function App() {
       .catch(() => setTtsEnabled(true))
       .finally(() => setTtsPreferenceLoaded(true));
   }, []);
+
+  useEffect(() => {
+    setGamingMode(window.localStorage.getItem(GAMING_MODE_STORAGE_KEY) === "true");
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    const unlistenHotkey = listen<string>("airi-hotkey-config", (event) => {
+      console.log("Received airi-hotkey-config", event.payload);
+      if (event.payload === "F13" || event.payload === "Scroll Lock" || event.payload === "Pause" || event.payload === "Unavailable") setHotkey(event.payload);
+    });
+    const unlistenPtt = listen<{ windowVisible?: boolean }>("airi-ptt-toggle", (event) => {
+      const now = performance.now();
+      if (now - lastGlobalPttEventAtRef.current < AIRI_GLOBAL_PTT_DEBOUNCE_MS) {
+        console.info("[Airi PTT] Ignored duplicate hotkey event");
+        return;
+      }
+      lastGlobalPttEventAtRef.current = now;
+      console.info("[Airi PTT] Received airi-ptt-toggle");
+      if (toggleRecordingRef.current) {
+        console.info("[Airi PTT] Calling toggleRecordingRef.current()");
+        if (!isRecordingRef.current) {
+          const payload = event.payload;
+          currentRecordingContextRef.current = {
+            source: "global_hotkey",
+            startedWhileWindowVisible: payload.windowVisible === true,
+            startedWhileGamingMode: gamingModeRef.current,
+          };
+        }
+        recordingSourceRef.current = "global_hotkey";
+        void playPttBeep(isRecordingRef.current ? "stop" : "start");
+        toggleRecordingRef.current();
+      } else {
+        console.warn("[Airi PTT] toggleRecordingRef.current is not ready");
+      }
+    });
+    const unlistenVisibility = listen<{ visible: boolean }>("airi-window-visibility", (event) => {
+      isWindowVisibleRef.current = event.payload.visible;
+      console.info("[Airi PTT] Window visibility changed", event.payload);
+    });
+    void unlistenHotkey.catch((listenerError) => {
+      console.error("[Airi PTT] Failed to register event listener", listenerError);
+    });
+    void unlistenPtt.catch((listenerError) => {
+      console.error("[Airi PTT] Failed to register event listener", listenerError);
+    });
+    void unlistenVisibility.catch((listenerError) => {
+      console.error("[Airi PTT] Failed to register event listener", listenerError);
+    });
+    return () => {
+      void unlistenHotkey.then((stop) => stop(), () => undefined);
+      void unlistenPtt.then((stop) => stop(), () => undefined);
+      void unlistenVisibility.then((stop) => stop(), () => undefined);
+    };
+  }, []);
+
+  function handleGamingModeChange(enabled: boolean) {
+    setGamingMode(enabled);
+    window.localStorage.setItem(GAMING_MODE_STORAGE_KEY, String(enabled));
+  }
+
+  gamingModeRef.current = gamingMode;
+
+  useEffect(() => {
+    if (pendingVoiceCommand) {
+      window.localStorage.setItem(PENDING_VOICE_COMMAND_STORAGE_KEY, JSON.stringify(pendingVoiceCommand));
+    } else {
+      window.localStorage.removeItem(PENDING_VOICE_COMMAND_STORAGE_KEY);
+    }
+  }, [pendingVoiceCommand]);
 
   useEffect(() => {
     if (!ttsPreferenceLoaded) return;
@@ -221,6 +317,9 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      if (globalPttTimeoutRef.current != null) {
+        window.clearTimeout(globalPttTimeoutRef.current);
+      }
       audioProcessorRef.current?.disconnect();
       audioSourceRef.current?.disconnect();
       audioGainRef.current?.disconnect();
@@ -228,6 +327,62 @@ export function App() {
       mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
+
+  isRecordingRef.current = isRecording;
+
+  function playPttBeep(kind: "start" | "stop") {
+    try {
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const duration = kind === "start" ? 0.07 : 0.09;
+      oscillator.frequency.value = kind === "start" ? 880 : 620;
+      oscillator.type = "sine";
+      gain.gain.setValueAtTime(0.035, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + duration);
+      oscillator.addEventListener("ended", () => void context.close(), { once: true });
+    } catch (beepError) {
+      console.debug("[Airi PTT] Local beep unavailable", beepError);
+    }
+  }
+
+  function validateVoiceTranscription(text: string): { ok: boolean; reason?: string; sanitizedText?: string } {
+    const sanitizedText = text.trim().replace(/\s+/g, " ");
+    const normalized = sanitizedText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    if (normalized.length < 2) return { ok: false, reason: "too_short" };
+
+    const blockedPhrases = [
+      "suscribete",
+      "gracias por ver",
+      "subtitulos realizados",
+      "subtitulos por la comunidad de amara",
+      "amara org",
+      "nos vemos en el proximo video",
+      "thank you for watching",
+      "comandos de una asistente personal",
+      "asistente personal en espanol",
+      "no abras discord",
+      "no cierres spotify",
+    ];
+    const blockedPhrase = blockedPhrases.find((phrase) => normalized.includes(phrase));
+    if (blockedPhrase) return { ok: false, reason: `blacklist:${blockedPhrase}` };
+
+    const tokens = normalized.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (tokens.length < 4) return { ok: true, sanitizedText };
+
+    const counts = new Map<string, number>();
+    for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
+    const highestCount = Math.max(...counts.values());
+    const repeatedToken = highestCount >= 4 && highestCount / tokens.length >= 0.6;
+    const repeatedPunctuation = (text.match(/,/g)?.length ?? 0) >= 4 && counts.size <= 2;
+    if (repeatedToken) return { ok: false, reason: "repeated_token" };
+    if (repeatedPunctuation) return { ok: false, reason: "repeated_punctuation" };
+    return { ok: true, sanitizedText };
+  }
 
   async function handleCreateArea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -353,6 +508,12 @@ export function App() {
 
   async function handleToggleRecording() {
     if (isRecording) {
+      const recordingSource = recordingSourceRef.current;
+      const recordingContext = currentRecordingContextRef.current ?? {
+        source: recordingSource,
+        startedWhileWindowVisible: true,
+        startedWhileGamingMode: false,
+      };
       const chunks = recordedChunksRef.current;
       const sampleRate = recordingSampleRateRef.current;
       const durationSeconds = Math.max(0, (performance.now() - recordingStartedAtRef.current) / 1000);
@@ -367,6 +528,14 @@ export function App() {
       audioContextRef.current = null;
       mediaStreamRef.current = null;
       recordedChunksRef.current = [];
+      if (globalPttTimeoutRef.current != null) {
+        window.clearTimeout(globalPttTimeoutRef.current);
+        globalPttTimeoutRef.current = null;
+      }
+      if (recordingSource === "global_hotkey") {
+        console.info("[Airi PTT] Recording stopped by global hotkey");
+        playPttBeep("stop");
+      }
       setIsRecording(false);
       setIsTranscribing(true);
       setAvatarState("thinking");
@@ -375,6 +544,7 @@ export function App() {
         const audio = createWavBlob(chunks, sampleRate);
         const result = await transcribeAudio(audio, "es", "speech.wav", durationSeconds);
         const transcript = result.suggested_text && result.correction_confidence >= 0.85 ? result.suggested_text : result.text;
+        console.info("[Airi PTT] Transcription result:", transcript);
         if (import.meta.env.DEV) {
           console.debug("Airi STT correction", {
             original: result.text,
@@ -382,16 +552,48 @@ export function App() {
             confidence: result.correction_confidence,
           });
         }
-        setDraft((current) => {
+        const validation = validateVoiceTranscription(transcript);
+        if (!validation.ok) {
+          console.info("[Airi PTT] Rejected transcription:", validation.reason);
+          setError("No entendí bien el comando. Intenta de nuevo.");
+          setAvatarState("warning");
+          return;
+        }
+        const safeTranscript = validation.sanitizedText ?? transcript.trim();
+        const shouldSavePending = recordingContext.source === "global_hotkey" && !recordingContext.startedWhileWindowVisible;
+        if (!shouldSavePending) setDraft((current) => {
           const existing = current.trim();
-          return existing ? `${existing} ${transcript}` : transcript;
+          return existing ? `${existing} ${safeTranscript}` : safeTranscript;
         });
+        if (shouldSavePending) {
+          const pending = {
+            text: safeTranscript,
+            createdAt: new Date().toISOString(),
+            source: "background_hotkey" as const,
+          };
+          const voiceEvent: ActionEvent = {
+            id: `voice-${Date.now()}`,
+            timestamp: pending.createdAt,
+            type: "voice",
+            label: "Voz",
+            description: `Transcribí: ${safeTranscript}`,
+            status: "success",
+            source: "local_action",
+          };
+          setPendingVoiceCommand(pending);
+          setActionEvents((current) => [voiceEvent, ...current].slice(0, 10));
+          console.info("[Airi PTT] Saved pending voice command");
+          if (ttsEnabled) {
+            void speakAssistantReply("Te escuché. Dejé el comando pendiente.");
+          }
+        }
         setError(null);
         setAvatarState("success");
       } catch (transcriptionError) {
         setError(transcriptionError instanceof Error ? transcriptionError.message : "No pude transcribir el audio.");
         setAvatarState("warning");
       } finally {
+        currentRecordingContextRef.current = null;
         setIsTranscribing(false);
       }
       return;
@@ -428,6 +630,14 @@ export function App() {
       gain.connect(context.destination);
       setError(null);
       setIsRecording(true);
+      if (recordingSourceRef.current === "global_hotkey") {
+        console.info("[Airi PTT] Recording started by global hotkey");
+        globalPttTimeoutRef.current = window.setTimeout(() => {
+          globalPttTimeoutRef.current = null;
+          console.info("[Airi PTT] Max recording duration reached, stopping automatically");
+          toggleRecordingRef.current();
+        }, AIRI_GLOBAL_PTT_MAX_SECONDS * 1000);
+      }
       setAvatarState("listening");
     } catch (recordingError) {
       mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -435,6 +645,35 @@ export function App() {
       setError(recordingError instanceof DOMException && recordingError.name === "NotAllowedError" ? "Permiso de microfono denegado." : "No pude iniciar la grabacion.");
       setAvatarState("warning");
     }
+  }
+
+  toggleRecordingRef.current = handleToggleRecording;
+
+  function handleButtonToggleRecording() {
+    recordingSourceRef.current = "manual_button";
+    if (!isRecordingRef.current) {
+      currentRecordingContextRef.current = {
+        source: "manual_button",
+        startedWhileWindowVisible: true,
+        startedWhileGamingMode: gamingModeRef.current,
+      };
+    }
+    handleToggleRecording();
+  }
+
+  function handleUsePendingVoiceCommand() {
+    if (!pendingVoiceCommand) return;
+    setDraft((current) => {
+      const existing = current.trim();
+      return existing ? `${existing} ${pendingVoiceCommand.text}` : pendingVoiceCommand.text;
+    });
+    setPendingVoiceCommand(null);
+    console.info("[Airi PTT] pendingVoiceCommand usado");
+  }
+
+  function handleDiscardPendingVoiceCommand() {
+    setPendingVoiceCommand(null);
+    console.info("[Airi PTT] pendingVoiceCommand descartado");
   }
 
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
@@ -461,6 +700,7 @@ export function App() {
           project_id: selectedProjectId,
           conversation_id: conversationId,
           provider: aiMode,
+          gaming_mode: gamingMode,
         }),
       });
 
@@ -504,17 +744,25 @@ export function App() {
       error={error}
       globalMemories={globalMemories}
       actionEvents={actionEvents}
+      gamingMode={gamingMode}
+      hotkey={hotkey}
       isSending={isSending}
       isRecording={isRecording}
       isTranscribing={isTranscribing}
       lastResponse={lastResponse}
+      pendingVoiceCommand={pendingVoiceCommand}
       memories={memories}
       newAreaName={newAreaName}
       newGlobalMemoryContent={newGlobalMemoryContent}
       newMemoryContent={newMemoryContent}
       newProjectName={newProjectName}
       onAiModeChange={setAiMode}
+      onGamingModeChange={handleGamingModeChange}
       onAvatarStatePreview={setAvatarState}
+      onPttDebug={() => {
+        console.info("[Airi PTT] Calling toggleRecordingRef.current() from Dev");
+        toggleRecordingRef.current();
+      }}
       onAreaChange={setSelectedAreaId}
       onCreateArea={handleCreateArea}
       onCreateGlobalMemory={handleCreateGlobalMemory}
@@ -523,13 +771,15 @@ export function App() {
       onDeleteGlobalMemory={handleDeleteGlobalMemory}
       onDeleteMemory={handleDeleteMemory}
       onDraftChange={setDraft}
-      onToggleRecording={handleToggleRecording}
+      onToggleRecording={handleButtonToggleRecording}
       onNewAreaNameChange={setNewAreaName}
       onNewGlobalMemoryContentChange={setNewGlobalMemoryContent}
       onNewMemoryContentChange={setNewMemoryContent}
       onNewProjectNameChange={setNewProjectName}
       onProjectChange={setSelectedProjectId}
       onSendMessage={handleSendMessage}
+      onUsePendingVoiceCommand={handleUsePendingVoiceCommand}
+      onDiscardPendingVoiceCommand={handleDiscardPendingVoiceCommand}
       onToggleContext={() => setContextExpanded((current) => !current)}
       onTtsEnabledChange={setTtsEnabled}
       projects={projects}
