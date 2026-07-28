@@ -8,8 +8,10 @@ type LastResponseProps = {
 };
 
 export function LastResponse({ lastResponse, status, error }: LastResponseProps) {
+  const compactError = error?.toLowerCase().includes("memoria") ?? false;
+
   return (
-    <section className="last-response response-card" aria-label="Ultima respuesta">
+    <section className={`last-response response-card ${compactError ? "compact-error" : ""}`} aria-label="Ultima respuesta">
       <div className="response-meta">
         <span>Estado: {status}</span>
         <button type="button">Ver historial <ChevronDown aria-hidden="true" /></button>

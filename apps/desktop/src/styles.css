@@ -1674,10 +1674,85 @@ button {
 
 .context-panel.expanded .context-drawer,
 .context-panel.expanded .context-content {
-  min-height: clamp(190px, 42vh, 250px);
-  max-height: clamp(220px, 54vh, 300px);
+  display: flex;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: hidden;
+}
+
+.airi-overlay.context-open .overlay-surface,
+.context-panel.expanded {
+  min-height: 0;
+}
+
+.context-panel.expanded {
+  display: flex;
+  height: clamp(270px, 60vh, 360px);
+  max-height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.context-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 1px 0 8px;
+  background: rgba(247, 252, 255, 0.9);
+}
+
+.context-tabs button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 25px;
+  padding: 4px 7px;
+  border: 1px solid rgba(96, 165, 250, 0.16);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--airi-text-secondary, #60758a);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.context-tab-content {
+  min-height: 0;
+  height: 0;
+  flex: 1 1 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px 2px 12px 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(96, 165, 250, 0.34) transparent;
+}
+.context-tab-content::-webkit-scrollbar { width: 5px; }
+.context-tab-content::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(96, 165, 250, 0.34);
+}
+.context-tabs button.active {
+  border-color: rgba(96, 165, 250, 0.34);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(167, 139, 250, 0.2));
+  color: var(--airi-text, #263a52);
+}
+
+.last-response.compact-error {
+  min-height: 42px;
+  padding: 8px 10px;
+}
+.last-response.compact-error .response-meta { margin-bottom: 2px; }
+.last-response.compact-error p {
+  overflow: hidden;
+  color: var(--airi-text-secondary, #60758a);
+  font-size: 10px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .action-history {
@@ -1692,8 +1767,7 @@ button {
 .action-history-list {
   display: grid;
   gap: 6px;
-  max-height: 180px;
-  overflow-y: auto;
+  overflow: visible;
   padding-right: 2px;
 }
 
@@ -1775,10 +1849,81 @@ button {
 
   .context-panel.expanded .context-drawer,
   .context-panel.expanded .context-content {
-    min-height: 178px;
-    max-height: min(230px, 48vh);
+    height: auto;
+    max-height: none;
+  }
+
+  .context-panel.expanded { height: min(300px, 58vh); }
+}
+
+/* Keep the expanded drawer in document flow so it never covers the composer. */
+.airi-overlay.context-open .overlay-surface {
+  position: static;
+  overflow: hidden;
+  grid-template-rows: auto minmax(52px, 0.65fr) auto minmax(220px, 1fr);
+}
+
+.airi-overlay.context-open .last-response {
+  min-height: 52px;
+  max-height: 68px;
+  margin-bottom: 5px;
+  padding: 6px 10px;
+}
+
+.airi-overlay.context-open .last-response p {
+  max-height: 28px;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.context-panel.expanded {
+  position: relative;
+  z-index: auto;
+  display: flex;
+  height: clamp(220px, 44vh, 280px);
+  min-height: 0;
+  max-height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.context-panel.expanded .context-toggle {
+  flex: 0 0 48px;
+}
+
+.context-panel.expanded .context-drawer,
+.context-panel.expanded .context-content {
+  position: static;
+  display: flex;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgba(248, 252, 255, 0.94);
+}
+
+.context-panel.expanded .context-tab-content {
+  min-height: 0;
+  height: 0;
+  flex: 1 1 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 340px), (max-height: 500px) {
+  .airi-overlay.context-open .overlay-surface {
+    grid-template-rows: auto minmax(48px, 0.55fr) auto minmax(210px, 1fr);
+  }
+
+  .context-panel.expanded {
+    height: 220px;
   }
 }
+
 /* Soft contrast refinement */
 :root {
   --airi-text: #263a52;
@@ -1896,4 +2041,72 @@ button {
 @keyframes recordingPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.18); }
   50% { box-shadow: 0 0 0 6px rgba(34, 211, 238, 0); }
+}
+
+/* Expanded drawer stays in flow and leaves the composer usable. */
+.airi-overlay.context-open .overlay-surface {
+  position: static;
+  overflow: hidden;
+  grid-template-rows: auto minmax(52px, 0.65fr) auto minmax(220px, 1fr);
+}
+
+.airi-overlay.context-open .last-response {
+  min-height: 52px;
+  max-height: 68px;
+  margin-bottom: 5px;
+  padding: 6px 10px;
+}
+
+.airi-overlay.context-open .last-response p {
+  max-height: 28px;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.context-panel.expanded {
+  position: relative;
+  z-index: auto;
+  display: flex;
+  height: clamp(220px, 44vh, 280px);
+  min-height: 0;
+  max-height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.context-panel.expanded .context-toggle {
+  flex: 0 0 48px;
+}
+
+.context-panel.expanded .context-drawer,
+.context-panel.expanded .context-content {
+  position: static;
+  display: flex;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgba(248, 252, 255, 0.94);
+}
+
+.context-panel.expanded .context-tab-content {
+  min-height: 0;
+  height: 0;
+  flex: 1 1 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 340px), (max-height: 500px) {
+  .airi-overlay.context-open .overlay-surface {
+    grid-template-rows: auto minmax(48px, 0.55fr) auto minmax(210px, 1fr);
+  }
+
+  .context-panel.expanded {
+    height: 220px;
+  }
 }

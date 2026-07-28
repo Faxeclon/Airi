@@ -1,5 +1,6 @@
 import { Brain, ChevronDown, Code2, ListTodo, Plus, ScrollText, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
+import { useState } from "react";
 import { SUPPORTED_AVATAR_STATES } from "../avatar/avatarStates";
 import { ActionHistory } from "./ActionHistory";
 import type { OverlayAvatarState } from "../types/avatar";
@@ -47,6 +48,15 @@ const tabs = [
   { id: "tasks", label: "Tareas", icon: ListTodo },
 ];
 
+const drawerTabs = [
+  { id: "context", label: "Contexto" },
+  { id: "model", label: "Modelo / Voz" },
+  { id: "memory", label: "Memoria" },
+  { id: "activity", label: "Actividad" },
+  { id: "dev", label: "Dev" },
+] as const;
+type DrawerTab = (typeof drawerTabs)[number]["id"];
+
 export function ContextPanel({
   expanded,
   areas,
@@ -81,6 +91,8 @@ export function ContextPanel({
   onDeleteMemory,
   onDeleteGlobalMemory,
 }: ContextPanelProps) {
+  const [activeTab, setActiveTab] = useState<DrawerTab>("context");
+
   return (
     <section className={`context-panel ${expanded ? "expanded" : ""}`} aria-label="Contexto de Airi">
       <button className="context-toggle" onClick={onToggle} type="button">
@@ -90,7 +102,22 @@ export function ContextPanel({
 
       {expanded ? (
         <div className="context-drawer context-content">
-          <section className="context-section context-section-current">
+          <nav className="context-tabs" aria-label="Secciones del contexto">
+            {drawerTabs.filter((tab) => tab.id !== "dev" || import.meta.env.DEV).map((tab) => (
+              <button
+                className={activeTab === tab.id ? "active" : ""}
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                type="button"
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="context-tab-content">
+
+          {activeTab === "context" ? <section className="context-section context-section-current">
             <div className="context-section-heading">
               <span>Contexto actual</span>
               <small>Organiza la conversación</small>
@@ -115,8 +142,9 @@ export function ContextPanel({
                 </select>
               </label>
             </div>
-          </section>
+          </section> : null}
 
+          {activeTab === "model" ? <>
           <section className="context-section provider-section">
             <div className="context-section-heading">
               <span>Modelo IA</span>
@@ -149,7 +177,9 @@ export function ContextPanel({
               />
             </label>
           </section>
+          </> : null}
 
+          {activeTab === "dev" ? <>
           <section className="context-section views-section">
             <div className="context-section-heading">
               <span>Accesos rápidos</span>
@@ -179,7 +209,9 @@ export function ContextPanel({
               </div>
             </section>
           ) : null}
+          </> : null}
 
+          {activeTab === "memory" ? <>
           <section className="memory-box" aria-label="Memorias globales">
             <div>
               <div className="memory-title">Memoria global</div>
@@ -209,8 +241,6 @@ export function ContextPanel({
             </div>
           </section>
 
-          <ActionHistory events={actionEvents} />
-
           <section className="memory-box" aria-label="Memorias del contexto actual">
             <div>
               <div className="memory-title">Memoria del contexto</div>
@@ -239,8 +269,11 @@ export function ContextPanel({
               ))}
             </div>
           </section>
+          </> : null}
 
-          <details className="create-context-details">
+          {activeTab === "activity" ? <ActionHistory events={actionEvents} /> : null}
+
+          {activeTab === "context" ? <details className="create-context-details">
             <summary>Crear area o proyecto</summary>
             <form className="mini-form" onSubmit={onCreateArea}>
               <input
@@ -265,7 +298,8 @@ export function ContextPanel({
                 <Plus aria-hidden="true" />
               </button>
             </form>
-          </details>
+          </details> : null}
+          </div>
         </div>
       ) : null}
     </section>
