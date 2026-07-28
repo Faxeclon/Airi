@@ -146,6 +146,12 @@ button {
   color: #baf7ec;
 }
 
+.state-speaking {
+  border-color: rgba(168, 85, 247, 0.3);
+  background: rgba(124, 58, 237, 0.16);
+  color: #e9d5ff;
+}
+
 .state-error {
   border-color: rgba(251, 113, 133, 0.3);
   background: rgba(244, 63, 94, 0.15);
@@ -287,6 +293,21 @@ button {
 .live2d-avatar.avatar-listening::after,
 .placeholder-avatar.avatar-listening::after {
   border-color: rgba(56, 189, 248, 0.42);
+}
+
+.live2d-avatar.avatar-speaking,
+.placeholder-avatar.avatar-speaking {
+  border-color: rgba(168, 85, 247, 0.5);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.34), 0 0 32px rgba(168, 85, 247, 0.22);
+  animation: avatarBreath 1.35s ease-in-out infinite;
+}
+
+.live2d-avatar.avatar-speaking::after,
+.placeholder-avatar.avatar-speaking::after {
+  border: 1px solid rgba(168, 85, 247, 0.38);
+  border-radius: 22px;
+  opacity: 1;
+  animation: statusPulse 0.9s ease-in-out infinite;
 }
 
 .live2d-avatar.avatar-success,
@@ -675,6 +696,28 @@ button {
   color: #9aa9bd;
   font-size: 9px;
   font-weight: 750;
+}
+
+.voice-toggle {
+  display: flex;
+  min-width: 0;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.44);
+  color: #dbeafe;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.voice-toggle input {
+  width: 34px;
+  height: 18px;
+  accent-color: #8b5cf6;
 }
 
 .context-drawer input,

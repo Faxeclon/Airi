@@ -17,6 +17,7 @@ type AiriOverlayProps = {
   selectedAreaName: string;
   selectedProjectName: string;
   aiMode: AiMode;
+  ttsEnabled: boolean;
   newAreaName: string;
   newProjectName: string;
   newMemoryContent: string;
@@ -30,6 +31,7 @@ type AiriOverlayProps = {
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
   onAiModeChange: (mode: AiMode) => void;
+  onTtsEnabledChange: (enabled: boolean) => void;
   onAvatarStatePreview?: (state: OverlayAvatarState) => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
@@ -56,6 +58,7 @@ export function AiriOverlay({
   selectedAreaName,
   selectedProjectName,
   aiMode,
+  ttsEnabled,
   newAreaName,
   newProjectName,
   newMemoryContent,
@@ -69,6 +72,7 @@ export function AiriOverlay({
   onAreaChange,
   onProjectChange,
   onAiModeChange,
+  onTtsEnabledChange,
   onAvatarStatePreview,
   onNewAreaNameChange,
   onNewProjectNameChange,
@@ -108,6 +112,7 @@ export function AiriOverlay({
 
           <ContextPanel
             aiMode={aiMode}
+            ttsEnabled={ttsEnabled}
             areas={areas}
             expanded={contextExpanded}
             globalMemories={globalMemories}
@@ -131,6 +136,7 @@ export function AiriOverlay({
             onNewProjectNameChange={onNewProjectNameChange}
             onProjectChange={onProjectChange}
             onToggle={onToggleContext}
+            onTtsEnabledChange={onTtsEnabledChange}
             projects={projects}
             selectedAreaId={selectedAreaId}
             selectedAreaName={selectedAreaName}

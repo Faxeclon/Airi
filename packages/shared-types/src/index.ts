@@ -18,6 +18,7 @@ export interface Project {
 export type AvatarState =
   | "idle"
   | "listening"
+  | "speaking"
   | "thinking"
   | "planning"
   | "coding"

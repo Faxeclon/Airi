@@ -26,6 +26,7 @@ export type AvatarStateDefinition = {
  * 1  = saludo + afirmación leve
  * 2  = mentalizarse / iniciar tarea
  * 3  = brazos cruzados, calma, asiente leve
+ * 5  = speaking / hablando
  * 11 = negación suave
  * 12 = negación fuerte
  * 13 = acercarse para escuchar
@@ -39,6 +40,7 @@ export const SUPPORTED_AVATAR_STATES: OverlayAvatarState[] = [
   "success",
   "error",
   "listening",
+  "speaking",
   "coding",
   "warning",
 ];
@@ -103,6 +105,18 @@ export const AVATAR_STATE_DEFINITIONS: Record<OverlayAvatarState, AvatarStateDef
       delayAfterStopMs: 120,
     },
     expressions: ["curious", "listening", "normal"],
+  },
+  speaking: {
+    className: "avatar-speaking",
+    label: "Speaking",
+    motion: {
+      group: "",
+      index: 5,
+      priority: 3,
+      stopBeforePlay: true,
+      delayAfterStopMs: 80,
+    },
+    expressions: ["talk", "speaking", "happy", "normal"],
   },
   coding: {
     className: "avatar-coding",

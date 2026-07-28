@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AiriOverlay } from "./components/AiriOverlay";
+import { getTtsConfig, speakText, stopSpeech } from "./services/ttsClient";
 import type { OverlayAvatarState } from "./types/avatar";
 import type { AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, MemoryResponse, ProjectResponse } from "./types/context";
 
 const API_BASE_URL = import.meta.env.VITE_AIRI_API_BASE_URL ?? "http://127.0.0.1:8787";
+const TTS_ENABLED_STORAGE_KEY = "airi_tts_enabled";
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -54,7 +56,10 @@ export function App() {
   const [contextExpanded, setContextExpanded] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>("auto");
   const [isSending, setIsSending] = useState(false);
+  const [ttsEnabled, setTtsEnabled] = useState(true);
+  const [ttsPreferenceLoaded, setTtsPreferenceLoaded] = useState(false);
   const sendingRef = useRef(false);
+  const speechRunRef = useRef(0);
 
   const selectedArea = useMemo(
     () => areas.find((area) => area.id === selectedAreaId) ?? null,
@@ -68,6 +73,56 @@ export function App() {
     () => [...messages].reverse().find((message) => message.role === "assistant") ?? null,
     [messages],
   );
+
+  useEffect(() => {
+    const storedPreference = window.localStorage.getItem(TTS_ENABLED_STORAGE_KEY);
+    if (storedPreference != null) {
+      setTtsEnabled(storedPreference === "true");
+      setTtsPreferenceLoaded(true);
+      return;
+    }
+
+    getTtsConfig()
+      .then((config) => setTtsEnabled(config.autoplay))
+      .catch(() => setTtsEnabled(true))
+      .finally(() => setTtsPreferenceLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (!ttsPreferenceLoaded) return;
+
+    window.localStorage.setItem(TTS_ENABLED_STORAGE_KEY, String(ttsEnabled));
+    if (!ttsEnabled) {
+      speechRunRef.current += 1;
+      stopSpeech();
+      setAvatarState((current) => (current === "speaking" ? "idle" : current));
+    }
+  }, [ttsEnabled, ttsPreferenceLoaded]);
+
+  function shouldSpeakAssistantReply(reply: string, providerUsed: string): boolean {
+    const normalizedProvider = providerUsed.toLowerCase();
+    const normalizedReply = reply.trim().toLowerCase();
+    if (!ttsEnabled || !reply.trim()) return false;
+    if (normalizedProvider.includes("mock") || normalizedProvider.includes("fallback")) return false;
+    if (normalizedReply.startsWith("no pude contactar")) return false;
+    return true;
+  }
+
+  async function speakAssistantReply(reply: string) {
+    const runId = speechRunRef.current + 1;
+    speechRunRef.current = runId;
+    setAvatarState("speaking");
+
+    try {
+      await speakText(reply);
+    } catch (ttsError) {
+      console.warn("Airi TTS playback failed", ttsError);
+    } finally {
+      if (speechRunRef.current === runId) {
+        setAvatarState("idle");
+      }
+    }
+  }
 
   function loadGlobalMemories() {
     apiRequest<MemoryResponse[]>("/memories")
@@ -312,6 +367,9 @@ export function App() {
       }
 
       setAvatarState(response.avatar_state);
+      if (shouldSpeakAssistantReply(response.reply, response.provider_used)) {
+        void speakAssistantReply(response.reply);
+      }
     } catch {
       setError("No pude contactar el API conversacional.");
       setMessages((current) => [
@@ -358,11 +416,13 @@ export function App() {
       onProjectChange={setSelectedProjectId}
       onSendMessage={handleSendMessage}
       onToggleContext={() => setContextExpanded((current) => !current)}
+      onTtsEnabledChange={setTtsEnabled}
       projects={projects}
       selectedAreaId={selectedAreaId}
       selectedAreaName={selectedArea?.name ?? "Sin area"}
       selectedProjectId={selectedProjectId}
       selectedProjectName={selectedProject?.name ?? "Sin proyecto"}
+      ttsEnabled={ttsEnabled}
     />
   );
 }

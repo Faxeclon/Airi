@@ -15,6 +15,7 @@ type ContextPanelProps = {
   selectedAreaName: string;
   selectedProjectName: string;
   aiMode: AiMode;
+  ttsEnabled: boolean;
   newAreaName: string;
   newProjectName: string;
   newMemoryContent: string;
@@ -23,6 +24,7 @@ type ContextPanelProps = {
   onAreaChange: (areaId: string | null) => void;
   onProjectChange: (projectId: string | null) => void;
   onAiModeChange: (mode: AiMode) => void;
+  onTtsEnabledChange: (enabled: boolean) => void;
   onAvatarStatePreview?: (state: OverlayAvatarState) => void;
   onNewAreaNameChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
@@ -54,6 +56,7 @@ export function ContextPanel({
   selectedAreaName,
   selectedProjectName,
   aiMode,
+  ttsEnabled,
   newAreaName,
   newProjectName,
   newMemoryContent,
@@ -62,6 +65,7 @@ export function ContextPanel({
   onAreaChange,
   onProjectChange,
   onAiModeChange,
+  onTtsEnabledChange,
   onAvatarStatePreview,
   onNewAreaNameChange,
   onNewProjectNameChange,
@@ -113,6 +117,15 @@ export function ContextPanel({
               <option disabled value="codex">Codex (futuro)</option>
               <option disabled value="claude">Claude (futuro)</option>
             </select>
+          </label>
+
+          <label className="voice-toggle">
+            <span>Voz</span>
+            <input
+              checked={ttsEnabled}
+              onChange={(event) => onTtsEnabledChange(event.target.checked)}
+              type="checkbox"
+            />
           </label>
 
           <div className="compact-tabs" aria-label="Vistas pendientes">
