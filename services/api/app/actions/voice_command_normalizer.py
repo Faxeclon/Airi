@@ -21,7 +21,7 @@ APP_ALIASES = {
     "open_spotify": ("spotify", "espotifai", "spoti"),
     "open_youtube": ("youtube", "yutub", "yu tub", "videos"),
     "open_chrome": ("google chrome", "chrome", "crom", "google", "navegador", "internet"),
-    "open_airi_folder": ("el proyecto airi", "la carpeta de airi", "mi proyecto airi", "el repo de airi", "el proyecto del asistente"),
+    "open_airi_folder": ("el proyecto airi", "la carpeta de airi", "la carpeta del proyecto airi", "mi proyecto airi", "el repo de airi"),
     "open_discord": ("discord", "discor", "discort"),
     "open_whatsapp": ("whatsapp", "whats", "wasap", "guasap", "whatsapp desktop"),
     "open_steam": ("steam", "stim", "stin", "mis juegos", "la tienda de juegos"),

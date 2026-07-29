@@ -34,7 +34,7 @@ ACTION_ALIASES = {
     "open_spotify": ("abre spotify", "abre espotifai", "abre spoti", "pon spotify", "abre musica en spotify", "quiero escuchar musica en spotify", "pon musica", "abre musica", "quiero escuchar musica", "abre la musica"),
     "open_youtube": ("abre youtube", "abre yutub", "abre yu tub", "abre videos", "abre el youtube", "pon youtube"),
     "open_chrome": ("abre chrome", "abre google chrome", "abre crom", "abre google", "abre navegador", "abre el navegador", "abre internet"),
-    "open_airi_folder": ("abre el proyecto airi", "abre la carpeta de airi", "abre mi proyecto airi", "abre el repo de airi", "abre la carpeta del asistente", "abre el proyecto del asistente"),
+    "open_airi_folder": ("abre el proyecto airi", "abre la carpeta de airi", "abre la carpeta del proyecto airi", "muestra la carpeta de airi", "ve a la carpeta de airi", "abre mi proyecto airi", "abre el repo de airi"),
     "open_discord": ("abre discord", "abrir discord", "inicia discord", "pon discord", "abre discor", "abre discort"),
     "open_whatsapp": ("abre whatsapp", "abrir whatsapp", "abre whats", "abre wasap", "abre guasap", "abre whatsapp desktop", "abre el whatsapp"),
     "open_steam": ("abre steam", "abrir steam", "inicia steam", "abre stim", "abre stin", "abre mis juegos", "abre la tienda de juegos"),
@@ -107,6 +107,28 @@ def is_explanatory_request(text: str) -> bool:
     return any(marker in normalized for marker in EXPLANATION_MARKERS)
 
 
+def strip_invocation_prefix(text: str) -> str:
+    normalized = normalize_text(text)
+    for prefix in ("hola airi ", "oye airi ", "airi por favor ", "airi "):
+        if normalized.startswith(prefix):
+            return normalized[len(prefix):].strip()
+    return normalized
+
+
+def has_explicit_action_intent(text: str) -> bool:
+    normalized = strip_invocation_prefix(text)
+    if not normalized:
+        return False
+    if is_explanatory_request(normalized):
+        return normalized.startswith(("busca ", "buscame ", "buscar ", "busqueme "))
+    return normalized.startswith(EXPLICIT_ACTION_VERBS)
+
+
+def has_action_target(text: str, action_id: str) -> bool:
+    normalized = normalize_text(text)
+    return any(alias in normalized for alias in ACTION_ALIASES.get(action_id, ()))
+
+
 def blocked_action_request(text: str) -> ActionResult | None:
     raw = text.lower().strip()
     normalized = normalize_text(text)
@@ -138,6 +160,11 @@ SEARCH_PATTERNS = (
     ("search_spotify", ("spotify", "espotifai", "spoti")),
 )
 _SEARCH_TRIGGERS = ("busca", "buscame", "buscar", "pon", "busqueme")
+EXPLICIT_ACTION_VERBS = (
+    "abre ", "abrir ", "inicia ", "iniciar ", "lanza ", "muestra ", "enfoca ", "ve a ",
+    "cierra ", "cerrar ", "termina ", "busca ", "buscame ", "buscar ", "pon ", "reproduce ",
+    "pausa", "reanuda", "siguiente", "anterior", "sube ", "baja ",
+)
 
 
 def _clean_search_query(value: str) -> str | None:

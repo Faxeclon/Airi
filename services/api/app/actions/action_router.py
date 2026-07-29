@@ -1,5 +1,6 @@
 ﻿import json
 import re
+import logging
 import time
 from dataclasses import dataclass, field
 
@@ -9,7 +10,10 @@ from services.api.app.actions.local_actions import (
     blocked_action_request, execute_action, extract_search_decision, is_blocked_request, is_explanatory_request, match_deterministic, normalize_text, requests_other_instance,
     search_without_query, unsupported_tab_request,
 )
+from services.api.app.actions.local_actions import has_action_target, has_explicit_action_intent, strip_invocation_prefix
 from services.api.app.models import ChatMessage, ChatRequest
+
+logger = logging.getLogger(__name__)
 
 ACTION_CLASSIFIER_PROMPT = """Clasifica si el usuario pide una accion local permitida.
 Devuelve solo JSON valido, sin markdown ni texto adicional.
@@ -59,24 +63,40 @@ class ActionRouter:
             self.pending.pop(key, None)
         if self._is_positive_confirmation(text) or self._is_negative_confirmation(text):
             return None
-        special = unsupported_tab_request(text)
+        normalized_text = strip_invocation_prefix(text)
+        explicit_action_intent = has_explicit_action_intent(normalized_text)
+        if not explicit_action_intent:
+            logger.info("Action routing normalized_text=%r explicit_action_intent=false selected_route=chat rejection_reason=no_explicit_action_verb", normalized_text)
+            return None
+        logger.info("Action routing normalized_text=%r explicit_action_intent=true", normalized_text)
+        special = unsupported_tab_request(normalized_text)
         if special is not None:
             return special
-        blocked = blocked_action_request(text)
+        blocked = blocked_action_request(normalized_text)
         if blocked is not None:
             return blocked
-        if search_without_query(text):
+        if search_without_query(normalized_text):
             return ActionResult("search_web", "Que quieres que busque?", "web_search_action", "warning")
-        search_decision = extract_search_decision(text)
+        search_decision = extract_search_decision(normalized_text)
         if search_decision is not None:
+            logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=search matched_action=%s match_source=%s confidence=%.2f", normalized_text, search_decision.action_id, search_decision.source, search_decision.confidence)
             if gaming_mode:
                 return self._save_gaming_confirmation(key, text, search_decision, now)
             return execute_action(search_decision)
-        decision = match_deterministic(text)
-        if decision is None and not is_blocked_request(text) and not is_explanatory_request(text) and self.ollama.is_configured():
-            decision = await self._classify_with_ollama(text)
+        decision = match_deterministic(normalized_text)
+        if decision is None and not is_blocked_request(normalized_text) and not is_explanatory_request(normalized_text) and self.ollama.is_configured():
+            decision = await self._classify_with_ollama(normalized_text)
+        if decision is not None and decision.source == "ollama":
+            if decision.confidence < 0.90:
+                logger.info("Action routing normalized_text=%r selected_route=chat rejection_reason=low_ollama_confidence confidence=%.2f", normalized_text, decision.confidence)
+                decision = None
+            elif not decision.action_id.startswith("search_") and not has_action_target(normalized_text, decision.action_id):
+                logger.info("Action routing normalized_text=%r selected_route=chat rejection_reason=missing_action_target matched_action=%s", normalized_text, decision.action_id)
+                decision = None
         if decision is None or decision.action_id == "none" or decision.confidence < 0.40:
+            logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=chat rejection_reason=no_valid_action", normalized_text)
             return None
+        logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=local_action matched_action=%s match_source=%s confidence=%.2f", normalized_text, decision.action_id, decision.source, decision.confidence)
         if decision.action_id.startswith("close_"):
             result = confirmation_result(decision)
             self._save_pending(key, text, decision, result, now)
@@ -86,8 +106,8 @@ class ActionRouter:
             self._save_pending(key, text, decision, result, now)
             return result
         if gaming_mode and (decision.action_id.startswith("open_") or decision.action_id.startswith("search_")):
-            return self._save_gaming_confirmation(key, text, decision, now)
-        result = execute_action(decision, request_other_instance=requests_other_instance(text))
+            return self._save_gaming_confirmation(key, normalized_text, decision, now)
+        result = execute_action(decision, request_other_instance=requests_other_instance(normalized_text))
         if result.requires_confirmation:
             self._save_pending(key, text, decision, result, now)
         return result
