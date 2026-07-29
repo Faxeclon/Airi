@@ -72,6 +72,11 @@ copy .env.example .env
 - `AIRI_API_BASE_URL`: desktop-to-API URL.
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`: reserved for future Supabase integration.
 - `GEMINI_API_KEY`: optional Gemini key for real conversational runtime.
+- `AIRI_AI_PROVIDER`, `AIRI_LOCAL_AI_PROVIDER`: provider por defecto y fallback local.
+- `AIRI_OLLAMA_BASE_URL`, `AIRI_OLLAMA_MODEL`, `AIRI_OLLAMA_REASONING_MODEL`: configuración de Ollama local.
+- `AIRI_GEMINI_FALLBACK_TO_LOCAL`, `AIRI_ENABLE_MOCK_FALLBACK`: políticas de fallback.
+- `AIRI_TTS_PROVIDER`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID`: configuración TTS; no guardar secretos en git.
+- `AIRI_STT_MODEL`: modelo faster-whisper para pruebas (`tiny`, `base` o `small`).
 - `CODEX_CLI_PATH`, `CLAUDE_CODE_CLI_PATH`: reserved for future coding provider integrations.
 - `AIRI_CODING_SANDBOX_ROOT`: future isolated workspace root for safe coding runs.
 
@@ -165,10 +170,42 @@ Airi's primary UI is optimized for a compact overlay-style desktop window. The f
 
 ## Current Boundaries
 
-- Gemini, Codex CLI, and Claude Code are not connected yet.
-- Provider adapters are mocks and interfaces only.
+- Gemini and Ollama are connected as conversational providers; Codex CLI and Claude Code remain future adapters.
+- Coding provider adapters are still mocks and interfaces only.
 - No real code edits are executed.
 - Sensitive actions must be modeled as approvals before future execution.
+
+## Current Capabilities
+
+Airi es un asistente personal desktop local-first con conversación, memoria global y contextual, acciones locales seguras, búsquedas, tray, Modo juego, PTT con Bloq Despl, voz en segundo plano, confirmaciones habladas y controles multimedia de Windows.
+
+La arquitectura principal separa desktop, API FastAPI, chat runtime, action router, adapters, storage, STT y TTS. En Modo juego el flujo es:
+
+```txt
+Bloq Despl -> grabación -> STT -> validación -> normalización -> routing
+-> confirmación si corresponde -> adaptador seguro -> TTS
+```
+
+Las acciones usan una whitelist cerrada, no usan `shell=True` ni `eval`, rechazan URLs y rutas arbitrarias, y no aceptan `action_id` inventados por el LLM. Las acciones que cambian el foco requieren confirmación. Los controles multimedia no cambian el foco y las respuestas no afirman acciones no ejecutadas.
+
+Los comandos genéricos como `sube el volumen` controlan el volumen de Windows. El volumen interno de Spotify, una canción o un reproductor todavía no está conectado y requiere una futura integración con OAuth/Spotify Web API. Frases ambiguas como `sube la música` o `baja la música` piden aclaración y no ejecutan nada. `pon Spotify al 50 por ciento` nunca significa abrir Spotify. Tampoco están implementados porcentajes exactos, wake word, selección de canción concreta ni Android voice-only.
+
+Consulta [docs/command-routing.md](docs/command-routing.md) para la matriz de normalización, routing y volumen.
+
+## Development Dependencies
+
+Las dependencias de desarrollo de Python están en `requirements-dev.txt`:
+
+```bash
+python -m pip install -r requirements-dev.txt
+```
+
+La suite se ejecuta con:
+
+```bash
+python -m pytest services/api/tests -q
+python -m compileall services/api/app
+```
 
 ## Technical Debt
 

@@ -236,6 +236,9 @@ class ChatRuntimeService:
         elif result.avatar_state == "error":
             event_type = "error"
             status = "error"
+        elif result.action_type == "media_control":
+            event_type = "media_control"
+            status = "success" if result.avatar_state == "success" else "warning"
         elif action_id.startswith("search_"):
             event_type = "search"
             status = "success" if result.avatar_state == "success" else "warning"
@@ -249,8 +252,8 @@ class ChatRuntimeService:
             event_type = "open_app"
             status = "success" if result.avatar_state == "success" else "warning"
 
-        source = "web_search_action" if result.provider_used.startswith("web_search_action") else "local_action"
-        label = "URL arbitraria" if event_type == "blocked" and result.reason == "arbitrary_url" else ACTION_LABELS.get(action_id, "Accion local")
+        source = "web_search_action" if result.provider_used.startswith("web_search_action") else "media_control_action" if result.action_type == "media_control" else "local_action"
+        label = "URL arbitraria" if event_type == "blocked" and result.reason == "arbitrary_url" else "Volumen" if action_id.startswith("volume_") else "Reproduccion" if result.action_type == "media_control" else ACTION_LABELS.get(action_id, "Accion local")
         return ActionEvent(
             id=str(uuid4()),
             timestamp=datetime.now(timezone.utc).isoformat(),

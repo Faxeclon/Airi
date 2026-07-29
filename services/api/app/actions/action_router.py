@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 from services.api.app.adapters.ollama import OllamaRuntimeProvider
 from services.api.app.actions.local_actions import (
     ALLOWED_ACTIONS, ACTION_LABELS, ActionDecision, ActionResult, confirmation_result,
-    blocked_action_request, execute_action, extract_search_decision, is_blocked_request, is_explanatory_request, match_deterministic, normalize_text, requests_other_instance,
+    blocked_action_request, execute_action, extract_search_decision, is_ambiguous_volume_request, is_blocked_request, is_explanatory_request, is_media_negation, is_player_volume_percentage_request, is_player_volume_request, match_deterministic, normalize_action_command, normalize_text, requests_other_instance,
     search_without_query, unsupported_tab_request,
 )
-from services.api.app.actions.local_actions import has_action_target, has_explicit_action_intent, strip_invocation_prefix
+from services.api.app.actions.local_actions import has_action_target, has_explicit_action_intent
 from services.api.app.models import ChatMessage, ChatRequest
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 ACTION_CLASSIFIER_PROMPT = """Clasifica si el usuario pide una accion local permitida.
 Devuelve solo JSON valido, sin markdown ni texto adicional.
 Formato: {\"action_id\":\"none\",\"confidence\":0.0,\"needs_confirmation\":true,\"reason\":\"\"}
-Acciones: open_vscode, open_spotify, open_youtube, open_youtube_music, open_chrome, open_airi_folder, open_discord, open_whatsapp, open_steam, close_vscode, close_spotify, close_discord, close_whatsapp, close_steam, close_chrome, search_web, search_youtube, search_youtube_music, search_spotify, none.
+Acciones: open_vscode, open_spotify, open_youtube, open_youtube_music, open_chrome, open_airi_folder, open_discord, open_whatsapp, open_steam, close_vscode, close_spotify, close_discord, close_whatsapp, close_steam, close_chrome, search_web, search_youtube, search_youtube_music, search_spotify, media_play, media_pause, media_play_pause, media_next, media_previous, media_stop, volume_up, volume_down, volume_mute, none.
 Si parece un comando permitido con errores de transcripcion, elige la accion mas probable y usa needs_confirmation=true.
 Cerrar una app siempre requiere needs_confirmation=true. Si no estas seguro usa confidence menor a 0.40. Si hay negacion usa action_id=none.
 Nunca inventes IDs, comandos, rutas ni URLs."""
@@ -63,7 +63,9 @@ class ActionRouter:
             self.pending.pop(key, None)
         if self._is_positive_confirmation(text) or self._is_negative_confirmation(text):
             return None
-        normalized_text = strip_invocation_prefix(text)
+        if is_media_negation(normalize_action_command(text)):
+            return ActionResult("none", "Entendido, no cambiare la reproduccion.", "media_control_action", "warning", action_type="media_control", reason="cancelled")
+        normalized_text = normalize_action_command(text)
         explicit_action_intent = has_explicit_action_intent(normalized_text)
         if not explicit_action_intent:
             logger.info("Action routing normalized_text=%r explicit_action_intent=false selected_route=chat rejection_reason=no_explicit_action_verb", normalized_text)
@@ -77,6 +79,15 @@ class ActionRouter:
             return blocked
         if search_without_query(normalized_text):
             return ActionResult("search_web", "Que quieres que busque?", "web_search_action", "warning")
+        has_percentage = bool(re.search(r"\d+\s*%", text) or re.search(r"\d+\s+por ciento", normalized_text))
+        if is_player_volume_percentage_request(normalized_text):
+            return ActionResult("volume_up", "Todavia no tengo conectado el volumen interno de Spotify.", "media_control_action", "warning", action_type="media_control", reason="unsupported_spotify_volume")
+        if has_percentage and "volumen" in normalized_text:
+            return ActionResult("volume_up", "Todavia no puedo fijar un porcentaje exacto de Windows. Puedo subir o bajar el volumen.", "media_control_action", "warning", action_type="media_control", reason="unsupported_volume_percentage")
+        if is_ambiguous_volume_request(normalized_text):
+            return ActionResult("volume_up", "Quieres bajar el volumen de Windows o el de Spotify?", "media_control_action", "warning", action_type="media_control", reason="ambiguous_volume")
+        if is_player_volume_request(normalized_text):
+            return ActionResult("volume_up", "Todavia no tengo conectado el volumen interno de Spotify. Puedo ajustar el volumen de Windows.", "media_control_action", "warning", action_type="media_control", reason="unsupported_spotify_volume")
         search_decision = extract_search_decision(normalized_text)
         if search_decision is not None:
             logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=search matched_action=%s match_source=%s confidence=%.2f", normalized_text, search_decision.action_id, search_decision.source, search_decision.confidence)
@@ -94,8 +105,15 @@ class ActionRouter:
                 logger.info("Action routing normalized_text=%r selected_route=chat rejection_reason=missing_action_target matched_action=%s", normalized_text, decision.action_id)
                 decision = None
         if decision is None or decision.action_id == "none" or decision.confidence < 0.40:
-            logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=chat rejection_reason=no_valid_action", normalized_text)
-            return None
+            logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=warning rejection_reason=no_valid_action", normalized_text)
+            return ActionResult(
+                "none",
+                "No reconoci bien la accion. Prueba diciendo: abre Spotify.",
+                "local_action",
+                "warning",
+                action_type="local_action",
+                reason="unrecognized_action",
+            )
         logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=local_action matched_action=%s match_source=%s confidence=%.2f", normalized_text, decision.action_id, decision.source, decision.confidence)
         if decision.action_id.startswith("close_"):
             result = confirmation_result(decision)

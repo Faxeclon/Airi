@@ -11,11 +11,15 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
+from services.api.app.actions.windows_media_controls import send_media_command
+
 ALLOWED_ACTIONS = {
     "open_vscode", "open_spotify", "open_youtube", "open_youtube_music", "open_chrome",
     "open_airi_folder", "open_discord", "open_whatsapp", "open_steam",
     "close_vscode", "close_spotify", "close_discord", "close_whatsapp", "close_steam", "close_chrome",
     "search_web", "search_youtube", "search_youtube_music", "search_spotify",
+    "media_play", "media_pause", "media_play_pause", "media_next", "media_previous", "media_stop",
+    "volume_up", "volume_down", "volume_mute",
 }
 
 ACTION_LABELS = {
@@ -26,6 +30,9 @@ ACTION_LABELS = {
     "close_spotify": "Spotify", "close_discord": "Discord", "close_whatsapp": "WhatsApp",
     "close_steam": "Steam", "close_chrome": "Google Chrome",
     "search_web": "Google", "search_youtube": "YouTube", "search_youtube_music": "YouTube Music", "search_spotify": "Spotify",
+    "media_play": "la reproduccion", "media_pause": "la reproduccion", "media_play_pause": "la reproduccion",
+    "media_next": "la siguiente cancion", "media_previous": "la cancion anterior", "media_stop": "la reproduccion",
+    "volume_up": "el volumen", "volume_down": "el volumen", "volume_mute": "el silencio",
 }
 
 ACTION_ALIASES = {
@@ -44,6 +51,15 @@ ACTION_ALIASES = {
     "close_whatsapp": ("cierra whatsapp", "cierra wasap", "cierra guasap"),
     "close_steam": ("cierra steam", "cierra mis juegos"),
     "close_chrome": ("cierra chrome", "cierra navegador", "cierra google chrome"),
+    "media_pause": ("pausa la musica", "pausa la cancion", "pause la musica", "pause la cancion", "dale pausa a la musica", "pon pausa", "pausa spotify", "deten momentaneamente la musica"),
+    "media_play": ("reanuda la musica", "reanude la musica", "ranude la musica", "reanude spotify", "ranude spotify", "continua la cancion", "continua con la musica", "sigue con la cancion", "sigue reproduciendo", "dale play a la musica", "dale play", "pon play", "vuelve a poner la musica", "vuelve a reproducir la musica", "reanuda spotify"),
+    "media_play_pause": ("reproduce la musica", "reproducir la musica", "reproduce spotify"),
+    "media_next": ("siguiente cancion", "pasa a la siguiente cancion", "cambia de cancion", "pon la siguiente"),
+    "media_previous": ("cancion anterior", "vuelve a la cancion anterior", "pon la anterior"),
+    "media_stop": ("deten la reproduccion", "para la musica", "deten la musica"),
+    "volume_up": ("sube el volumen", "sube el volumen de windows", "sube el volumen del sistema", "sube el volumen de la pc", "sube el sonido", "mas volumen", "sube un poco el volumen", "sube bastante el volumen"),
+    "volume_down": ("baja el volumen", "baja el volumen de windows", "baja el volumen del sistema", "baja el volumen de la pc", "baja el sonido", "menos volumen", "baja un poco el volumen", "baja bastante el volumen"),
+    "volume_mute": ("silencia el audio", "mutea el audio", "silencia el sonido", "mutea el sonido", "silencia windows", "mutea el sistema"),
 }
 
 AMBIGUOUS_ALIASES = {
@@ -63,6 +79,19 @@ PROCESS_NAMES = {
 NEGATION_MARKERS = ("no abras", "no abrir", "no quiero abrir", "evita abrir", "no ejecutes", "no ejecutar", "no abras nada", "no quiero que abras", "no cierres", "no cerrar", "no quiero cerrar")
 UNSAFE_MARKERS = ("borra", "borres", "elimina", "eliminar", "ejecuta este comando", "ejecutar este comando", "abre una url", "abre url", "mata procesos", "cierra procesos", "taskkill", "cierra calculadora", "cierra explorer", "cierra windows")
 EXPLANATION_MARKERS = ("explica", "explicame", "dime", "ayudame", "ayuda", "analiza", "resumen", "resume", "como", "por que", "que hago", "tutorial", "configurar", "instalar", "error", "errores", "problema", "falla", "no abre", "no funciona")
+QUESTION_PREFIXES = ("cual ", "que ", "como ", "por que ", "dime ", "explicame ", "quiero saber ", "puedes decirme ")
+MEDIA_ACTIONS = {"media_play", "media_pause", "media_play_pause", "media_next", "media_previous", "media_stop", "volume_up", "volume_down", "volume_mute"}
+MEDIA_NEGATION_MARKERS = ("no pauses", "no cambies de cancion", "no le des play", "no pongas play", "no reanudes", "no ranudes", "no subas el volumen", "no bajes el volumen", "no silencies el audio", "no mutees el audio")
+DIRECT_MEDIA_COMMANDS = {
+    "pon play": "media_play",
+    "dale play": "media_play",
+    "dale al play": "media_play",
+    "pon pausa": "media_pause",
+    "dale pausa": "media_pause",
+    "dale a pausa": "media_pause",
+    "ponlo en pausa": "media_pause",
+    "vuelve a poner play": "media_play",
+}
 
 
 @dataclass(frozen=True)
@@ -107,26 +136,127 @@ def is_explanatory_request(text: str) -> bool:
     return any(marker in normalized for marker in EXPLANATION_MARKERS)
 
 
+COURTESY_PREFIXES = ("por favor ", "porfa ")
+INVOCATION_PREFIXES = ("hola airi ", "oye airi ", "airi por favor ", "airi ")
+
+
 def strip_invocation_prefix(text: str) -> str:
     normalized = normalize_text(text)
-    for prefix in ("hola airi ", "oye airi ", "airi por favor ", "airi "):
-        if normalized.startswith(prefix):
-            return normalized[len(prefix):].strip()
+    changed = True
+    while changed and normalized:
+        changed = False
+        for prefix in INVOCATION_PREFIXES + COURTESY_PREFIXES:
+            if normalized.startswith(prefix):
+                normalized = normalized[len(prefix):].strip()
+                changed = True
+                break
+    for suffix in (" por favor", " porfa"):
+        if normalized.endswith(suffix):
+            normalized = normalized[:-len(suffix)].strip()
+            break
+    return normalized
+
+
+def normalize_action_command(text: str) -> str:
+    """Normalize direct imperative variants without rewriting conversation."""
+    normalized = strip_invocation_prefix(text)
+    if not normalized or normalized.startswith(("no ", "nunca ", "que ", "como ", "por que ", "explicame ", "dime ", "puedes decirme ")):
+        return normalized
+    replacements = (
+        ("abrame ", "abre "), ("abreme ", "abre "), ("abra ", "abre "),
+        ("cierre ", "cierra "), ("ponga ", "pon "), ("suba ", "sube "),
+        ("baje ", "baja "), ("pause ", "pausa "), ("reanude ", "reanuda "), ("ranude ", "reanuda "),
+    )
+    for source, target in replacements:
+        if normalized.startswith(source):
+            if source == "ranude " and not any(marker in normalized for marker in ("musica", "cancion", "pista", "reproduccion", "spotify", "youtube music", "audio")):
+                return normalized
+            return target + normalized[len(source):]
+    if normalized.startswith("abrir "):
+        return "abre " + normalized[len("abrir "):]
+    if normalized.startswith("cerrar "):
+        return "cierra " + normalized[len("cerrar "):]
     return normalized
 
 
 def has_explicit_action_intent(text: str) -> bool:
-    normalized = strip_invocation_prefix(text)
+    normalized = normalize_action_command(text)
     if not normalized:
         return False
-    if is_explanatory_request(normalized):
-        return normalized.startswith(("busca ", "buscame ", "buscar ", "busqueme "))
-    return normalized.startswith(EXPLICIT_ACTION_VERBS)
+    if is_media_negation(normalized) or is_blocked_request(normalized):
+        return False
+    if normalized.startswith(QUESTION_PREFIXES) or is_explanatory_request(normalized):
+        return False
+    if has_direct_media_command(normalized):
+        return True
+    if normalized.startswith(("busca ", "buscame ", "buscar ", "busqueme ")):
+        return bool(normalized.split(" ", 1)[1].strip())
+    if normalized.startswith(("abre ", "abrir ", "inicia ", "iniciar ", "lanza ", "muestra ", "enfoca ", "ve a ", "cierra ", "cerrar ")):
+        return any(alias in normalized for action_id, aliases in ACTION_ALIASES.items() if action_id.startswith(("open_", "close_")) for alias in aliases)
+    if normalized.startswith("pon ") and re.search(r"\d+\s*(?:%|por ciento)", normalized) and ("volumen" in normalized or "spotify" in normalized):
+        return True
+    if normalized.startswith("pon "):
+        return any(alias in normalized for action_id, aliases in ACTION_ALIASES.items() if action_id.startswith("open_") for alias in aliases)
+    if is_player_volume_request(normalized):
+        return True
+    if has_media_verb(normalized):
+        return has_media_target(normalized)
+    if normalized.startswith(("sube ", "baja ", "silencia ", "mutea ")):
+        return any(target in normalized for target in ("volumen", "sonido", "audio", "musica", "cancion", "reproduccion", "spotify", "youtube music", "windows", "sistema", "pc"))
+    if normalized.startswith(("mas volumen", "menos volumen")):
+        return True
+    return False
+
+
+def has_direct_media_command(normalized_text: str) -> bool:
+    return resolve_direct_media_command(normalized_text) is not None
+
+
+def resolve_direct_media_command(normalized_text: str) -> str | None:
+    return DIRECT_MEDIA_COMMANDS.get(normalized_text)
+
+
+def has_media_verb(normalized_text: str) -> bool:
+    return normalized_text.startswith((
+        "pausa", "pon pausa", "reanuda", "ranude", "continua ", "sigue ", "dale play", "pon play", "dale pausa", "vuelve a reproducir",
+        "siguiente ", "pasa a la siguiente", "pon la siguiente", "cancion anterior",
+        "pon la anterior", "deten ", "para ",
+    ))
+
+
+def has_media_target(normalized_text: str) -> bool:
+    if normalized_text in {"pon pausa", "dale play", "pon play"}:
+        return True
+    playback_targets = ("musica", "cancion", "reproduccion", "spotify", "audio", "pista", "reproduciendo", "la siguiente", "la anterior")
+    return any(target in normalized_text for target in playback_targets)
+
+
+def is_player_volume_request(text: str) -> bool:
+    normalized = normalize_text(text)
+    player_targets = ("spotify", "youtube music", "la cancion", "la musica", "el reproductor", "la reproduccion", "suene mas fuerte", "suene menos fuerte", "suene mas alto", "suene mas bajo", "mas fuerte", "menos fuerte", "mas alto", "mas bajo")
+    return any(target in normalized for target in player_targets) and any(marker in normalized for marker in ("volumen", "sube", "baja", "mas fuerte", "menos fuerte", "suene"))
+
+
+def is_ambiguous_volume_request(text: str) -> bool:
+    normalized = normalize_text(text)
+    if is_player_volume_request(normalized) and any(target in normalized for target in ("spotify", "youtube music", "el reproductor", "la reproduccion")):
+        return False
+    return normalized in {"baja la musica", "sube la musica", "pon la musica mas fuerte", "haz que suene mas bajo", "haz que suene mas alto"}
+
+
+def is_player_volume_percentage_request(text: str) -> bool:
+    normalized = normalize_text(text)
+    return bool(re.search(r"\d+\s*(?:%|por ciento)", normalized)) and any(target in normalized for target in ("spotify", "youtube music", "el reproductor", "la cancion", "la musica"))
 
 
 def has_action_target(text: str, action_id: str) -> bool:
     normalized = normalize_text(text)
     return any(alias in normalized for alias in ACTION_ALIASES.get(action_id, ()))
+
+
+def is_media_negation(text: str) -> bool:
+    normalized = normalize_text(text)
+    return normalized.startswith(MEDIA_NEGATION_MARKERS)
 
 
 def blocked_action_request(text: str) -> ActionResult | None:
@@ -163,7 +293,7 @@ _SEARCH_TRIGGERS = ("busca", "buscame", "buscar", "pon", "busqueme")
 EXPLICIT_ACTION_VERBS = (
     "abre ", "abrir ", "inicia ", "iniciar ", "lanza ", "muestra ", "enfoca ", "ve a ",
     "cierra ", "cerrar ", "termina ", "busca ", "buscame ", "buscar ", "pon ", "reproduce ",
-    "pausa", "reanuda", "siguiente", "anterior", "sube ", "baja ",
+    "pausa", "reanuda", "siguiente", "cancion anterior", "deten ", "para ", "reproduce ", "sube ", "baja ",
 )
 
 
@@ -234,9 +364,14 @@ def _search_url(action_id: str, query: str) -> str:
 
 
 def match_deterministic(text: str) -> ActionDecision | None:
-    if is_blocked_request(text) or is_explanatory_request(text):
+    normalized = normalize_action_command(text)
+    if is_blocked_request(normalized) or is_media_negation(normalized) or normalized.startswith(QUESTION_PREFIXES) or not has_explicit_action_intent(normalized):
         return None
-    normalized = normalize_text(text)
+    if is_player_volume_percentage_request(normalized) or is_player_volume_request(normalized) or is_ambiguous_volume_request(normalized):
+        return None
+    direct_action_id = resolve_direct_media_command(normalized)
+    if direct_action_id is not None:
+        return ActionDecision(direct_action_id, 1.0, False, "deterministic")
     match_text = normalized
     for prefix in ("abre otra ventana de ", "abre otra instancia de ", "abre otro "):
         if match_text.startswith(prefix):
@@ -251,24 +386,42 @@ def match_deterministic(text: str) -> ActionDecision | None:
             action_id, alias = strongest[0]
             close = action_id.startswith("close_")
             ambiguous = alias in AMBIGUOUS_ALIASES
-            return ActionDecision(action_id, 0.60 if ambiguous else 1.0, close or ambiguous, "deterministic")
+            repeat = "5" if action_id in {"volume_up", "volume_down"} and "bastante" in normalized else "1" if action_id in {"volume_up", "volume_down"} and "poco" in normalized else None
+            return ActionDecision(action_id, 0.60 if ambiguous else 1.0, close or ambiguous, "deterministic", query=repeat)
     fuzzy_matches = []
     for action_id, aliases in ACTION_ALIASES.items():
         for alias in aliases:
             if alias in FUZZY_ALIASES:
                 fuzzy_matches.append((SequenceMatcher(None, normalized, alias).ratio(), action_id))
     fuzzy_matches.sort(reverse=True)
-    if not fuzzy_matches or fuzzy_matches[0][0] < 0.72:
+    if not fuzzy_matches or fuzzy_matches[0][0] < 0.85:
         return None
     best_score, best_action = fuzzy_matches[0]
     if len(fuzzy_matches) > 1 and best_score - fuzzy_matches[1][0] < 0.06:
         return None
-    return ActionDecision(best_action, min(best_score, 0.79), True, "fuzzy")
+    return ActionDecision(best_action, min(best_score, 0.89), True, "fuzzy")
 
 
 def execute_action(decision: ActionDecision, *, force: bool = False, request_other_instance: bool = False) -> ActionResult:
     action_id = decision.action_id
     label = ACTION_LABELS[action_id]
+    if action_id in MEDIA_ACTIONS:
+        repeat = int(decision.query) if decision.query and decision.query.isdigit() else 1
+        result = send_media_command(action_id, repeat=repeat)  # type: ignore[arg-type]
+        if not result.success:
+            return ActionResult(action_id, result.message, "media_control_action", "warning", action_type="media_control", reason=result.error)
+        messages = {
+            "media_play": "Listo, reanude la musica.",
+            "media_pause": "Listo, pause la musica.",
+            "media_play_pause": "Listo.",
+            "media_next": "Listo, pase a la siguiente.",
+            "media_previous": "Listo, volvi a la anterior.",
+            "media_stop": "Listo, detuve la reproduccion.",
+            "volume_up": "Listo, subi el volumen.",
+            "volume_down": "Listo, baje el volumen.",
+            "volume_mute": "Listo, cambie el estado de silencio.",
+        }
+        return ActionResult(action_id, messages[action_id], "media_control_action", "success", action_type="media_control")
     if action_id.startswith("search_"):
         query = decision.query
         if not query:

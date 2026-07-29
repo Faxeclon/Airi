@@ -143,11 +143,11 @@ class ChatRuntimeRequest(BaseModel):
 class ActionEvent(BaseModel):
     id: str
     timestamp: str
-    type: Literal["open_app", "close_app", "focus_app", "search", "blocked", "confirmation", "cancelled", "error"]
+    type: Literal["open_app", "close_app", "focus_app", "search", "media_control", "blocked", "confirmation", "cancelled", "error"]
     label: str
     description: str
     status: Literal["success", "warning", "error", "pending", "blocked"]
-    source: Literal["local_action", "web_search_action"]
+    source: Literal["local_action", "web_search_action", "media_control_action"]
 
 
 class ChatRuntimeResponse(BaseModel):

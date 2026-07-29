@@ -55,11 +55,11 @@ export type PendingVoiceCommand = {
 export type ActionEvent = {
   id: string;
   timestamp: string;
-  type: "open_app" | "close_app" | "focus_app" | "search" | "voice" | "blocked" | "confirmation" | "cancelled" | "error";
+  type: "open_app" | "close_app" | "focus_app" | "search" | "media_control" | "voice" | "blocked" | "confirmation" | "cancelled" | "error";
   label: string;
   description: string;
   status: "success" | "warning" | "error" | "pending" | "blocked";
-  source: "local_action" | "web_search_action";
+  source: "local_action" | "web_search_action" | "media_control_action";
 };
 
 export type ChatEntry = {
