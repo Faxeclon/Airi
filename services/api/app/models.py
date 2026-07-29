@@ -13,6 +13,37 @@ AvatarFinalState = Literal["success", "warning", "error"]
 MemoryType = Literal["preference", "project_fact", "decision", "idea", "task_context", "note"]
 MemoryImportance = Literal["low", "medium", "high"]
 MemorySource = Literal["chat", "manual", "system"]
+ActionExecutionStatus = Literal["confirmed", "sent_unconfirmed", "failed", "unsupported", "rejected"]
+ActionExecutionExecutor = Literal["gsmtc", "wm_appcommand", "local_process", "none"]
+STTExecutionStatus = Literal["success", "worker_starting", "worker_crashed", "timeout", "unavailable", "invalid_audio", "failed"]
+
+
+class STTExecutionResponse(BaseModel):
+    status: STTExecutionStatus
+    language: str | None = None
+    duration_ms: int = 0
+    device: str | None = None
+    compute_type: str | None = None
+    worker_generation: int = 0
+    error_code: str | None = None
+    user_message: str | None = None
+    technical_message: str | None = None
+
+
+class ActionExecutionResult(BaseModel):
+    action_id: str
+    status: ActionExecutionStatus
+    attempted: bool
+    sent: bool
+    confirmed: bool
+    target: str | None = None
+    executor: ActionExecutionExecutor = "none"
+    before_state: str | None = None
+    after_state: str | None = None
+    error_code: str | None = None
+    user_message: str
+    technical_message: str | None = None
+    metadata: dict[str, object] = Field(default_factory=dict)
 
 
 class Area(BaseModel):
@@ -148,6 +179,10 @@ class ActionEvent(BaseModel):
     description: str
     status: Literal["success", "warning", "error", "pending", "blocked"]
     source: Literal["local_action", "web_search_action", "media_control_action"]
+    action_execution: ActionExecutionResult | None = None
+    interpretation: str | None = None
+    confidence: float | None = None
+    route: str | None = None
 
 
 class ChatRuntimeResponse(BaseModel):
@@ -163,6 +198,7 @@ class ChatRuntimeResponse(BaseModel):
     memory_saved: bool = False
     memory_blocked: bool = False
     action_event: ActionEvent | None = None
+    action_execution: ActionExecutionResult | None = None
 
 
 class ChatRequest(BaseModel):

@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { AiriOverlay } from "./components/AiriOverlay";
 import { getTtsConfig, speakText, stopSpeech } from "./services/ttsClient";
-import { createWavBlob, transcribeAudio } from "./services/sttClient";
+import { createWavBlob, STTClientError, transcribeAudio } from "./services/sttClient";
 import type { OverlayAvatarState } from "./types/avatar";
 import type { ActionEvent, AiMode, AreaResponse, ChatEntry, ChatRuntimeResponse, HotkeyConfig, MemoryResponse, PendingVoiceCommand, ProjectResponse } from "./types/context";
 
@@ -11,6 +11,7 @@ const API_BASE_URL = import.meta.env.VITE_AIRI_API_BASE_URL ?? "http://127.0.0.1
 const TTS_ENABLED_STORAGE_KEY = "airi_tts_enabled";
 const GAMING_MODE_STORAGE_KEY = "airi_gaming_mode_enabled";
 const PENDING_VOICE_COMMAND_STORAGE_KEY = "airi_pending_voice_command";
+const GAMING_AUTO_PROCESS_VOICE_STORAGE_KEY = "airi_gaming_auto_process_voice";
 const AIRI_GLOBAL_PTT_MAX_SECONDS = 12;
 const AIRI_GLOBAL_PTT_DEBOUNCE_MS = 500;
 
@@ -69,6 +70,7 @@ export function App() {
   const [contextExpanded, setContextExpanded] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>("auto");
   const [gamingMode, setGamingMode] = useState(false);
+  const [autoProcessBackgroundVoice] = useState(() => window.localStorage.getItem(GAMING_AUTO_PROCESS_VOICE_STORAGE_KEY) !== "false");
   const [hotkey, setHotkey] = useState<HotkeyConfig>("Scroll Lock");
   const [pendingVoiceCommand, setPendingVoiceCommand] = useState<PendingVoiceCommand | null>(() => {
     try {
@@ -195,6 +197,10 @@ export function App() {
       window.localStorage.removeItem(PENDING_VOICE_COMMAND_STORAGE_KEY);
     }
   }, [pendingVoiceCommand]);
+
+  useEffect(() => {
+    window.localStorage.setItem(GAMING_AUTO_PROCESS_VOICE_STORAGE_KEY, String(autoProcessBackgroundVoice));
+  }, [autoProcessBackgroundVoice]);
 
   useEffect(() => {
     if (!ttsPreferenceLoaded) return;
@@ -506,6 +512,55 @@ export function App() {
     }
   }
 
+  function savePendingVoiceCommand(text: string, notice?: string) {
+    const pending = {
+      text,
+      createdAt: new Date().toISOString(),
+      source: "background_hotkey" as const,
+    };
+    const voiceEvent: ActionEvent = {
+      id: `voice-${Date.now()}`,
+      timestamp: pending.createdAt,
+      type: "voice",
+      label: "Voz",
+      description: `Transcribí: ${text}`,
+      status: "success",
+      source: "local_action",
+    };
+    setPendingVoiceCommand(pending);
+    setActionEvents((current) => [voiceEvent, ...current].slice(0, 10));
+    console.info("[Airi PTT] Saved pending voice command");
+    if (notice && ttsEnabled) void speakAssistantReply(notice);
+  }
+
+  function recordBackgroundVoiceActivity(text: string) {
+    const event: ActionEvent = {
+      id: `voice-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: "voice",
+      label: "Voz",
+      description: `Transcribí: ${text}`,
+      status: "success",
+      source: "local_action",
+    };
+    setActionEvents((current) => [event, ...current].slice(0, 10));
+  }
+
+  function recordSttFailureActivity(error: unknown) {
+    const message = error instanceof Error ? error.message : "No pude transcribir el audio.";
+    const code = error instanceof STTClientError ? error.code : undefined;
+    const event: ActionEvent = {
+      id: `voice-error-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: "error",
+      label: "Voz",
+      description: code ? `${message} (${code})` : message,
+      status: "error",
+      source: "local_action",
+    };
+    setActionEvents((current) => [event, ...current].slice(0, 10));
+  }
+
   async function handleToggleRecording() {
     if (isRecording) {
       const recordingSource = recordingSourceRef.current;
@@ -560,37 +615,28 @@ export function App() {
           return;
         }
         const safeTranscript = validation.sanitizedText ?? transcript.trim();
-        const shouldSavePending = recordingContext.source === "global_hotkey" && !recordingContext.startedWhileWindowVisible;
-        if (!shouldSavePending) setDraft((current) => {
+        const isBackgroundVoice = recordingContext.source === "global_hotkey" && !recordingContext.startedWhileWindowVisible;
+        const shouldAutoProcess = isBackgroundVoice && recordingContext.startedWhileGamingMode && autoProcessBackgroundVoice;
+        if (!isBackgroundVoice) setDraft((current) => {
           const existing = current.trim();
           return existing ? `${existing} ${safeTranscript}` : safeTranscript;
         });
-        if (shouldSavePending) {
-          const pending = {
-            text: safeTranscript,
-            createdAt: new Date().toISOString(),
-            source: "background_hotkey" as const,
-          };
-          const voiceEvent: ActionEvent = {
-            id: `voice-${Date.now()}`,
-            timestamp: pending.createdAt,
-            type: "voice",
-            label: "Voz",
-            description: `Transcribí: ${safeTranscript}`,
-            status: "success",
-            source: "local_action",
-          };
-          setPendingVoiceCommand(pending);
-          setActionEvents((current) => [voiceEvent, ...current].slice(0, 10));
-          console.info("[Airi PTT] Saved pending voice command");
-          if (ttsEnabled) {
-            void speakAssistantReply("Te escuché. Dejé el comando pendiente.");
+        if (shouldAutoProcess) {
+          setPendingVoiceCommand(null);
+          const sent = await sendUserMessage(safeTranscript, "background_voice");
+          if (!sent) {
+            savePendingVoiceCommand(safeTranscript, "No pude procesarlo ahora. Dejé el comando pendiente.");
+          } else {
+            recordBackgroundVoiceActivity(safeTranscript);
           }
+        } else if (isBackgroundVoice) {
+          savePendingVoiceCommand(safeTranscript, "Te escuché. Dejé el comando pendiente.");
         }
         setError(null);
         setAvatarState("success");
       } catch (transcriptionError) {
         setError(transcriptionError instanceof Error ? transcriptionError.message : "No pude transcribir el audio.");
+        recordSttFailureActivity(transcriptionError);
         setAvatarState("warning");
       } finally {
         currentRecordingContextRef.current = null;
@@ -676,18 +722,13 @@ export function App() {
     console.info("[Airi PTT] pendingVoiceCommand descartado");
   }
 
-  async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (sendingRef.current) return;
-
-    const content = draft.trim();
-    if (!content) return;
+  async function sendUserMessage(content: string, source: "typed" | "background_voice"): Promise<boolean> {
+    if (sendingRef.current || !content.trim()) return false;
 
     sendingRef.current = true;
     setIsSending(true);
     setMessages((current) => [...current, { role: "user", author: "Tu", content }]);
-    setDraft("");
+    if (source === "typed") setDraft("");
     setAvatarState("thinking");
     setError(null);
 
@@ -700,7 +741,7 @@ export function App() {
           project_id: selectedProjectId,
           conversation_id: conversationId,
           provider: aiMode,
-          gaming_mode: gamingMode,
+          gaming_mode: gamingModeRef.current,
         }),
       });
 
@@ -721,6 +762,7 @@ export function App() {
       if (shouldSpeakAssistantReply(response.reply, response.provider_used)) {
         void speakAssistantReply(response.reply);
       }
+      return true;
     } catch {
       setError("No pude contactar el API conversacional.");
       setMessages((current) => [
@@ -728,10 +770,16 @@ export function App() {
         { role: "assistant", author: "Airi", content: "No pude contactar el API conversacional." },
       ]);
       setAvatarState("error");
+      return false;
     } finally {
       sendingRef.current = false;
       setIsSending(false);
     }
+  }
+
+  async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await sendUserMessage(draft.trim(), "typed");
   }
 
   return (

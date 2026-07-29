@@ -42,6 +42,7 @@ export type ChatRuntimeResponse = {
   memory_saved: boolean;
   memory_blocked: boolean;
   action_event?: ActionEvent | null;
+  action_execution?: ActionExecutionResult | null;
 };
 
 export type HotkeyConfig = "Scroll Lock" | "Pause" | "F13" | "Unavailable";
@@ -60,6 +61,26 @@ export type ActionEvent = {
   description: string;
   status: "success" | "warning" | "error" | "pending" | "blocked";
   source: "local_action" | "web_search_action" | "media_control_action";
+  action_execution?: ActionExecutionResult | null;
+  interpretation?: string | null;
+  confidence?: number | null;
+  route?: string | null;
+};
+
+export type ActionExecutionResult = {
+  action_id: string;
+  status: "confirmed" | "sent_unconfirmed" | "failed" | "unsupported" | "rejected";
+  attempted: boolean;
+  sent: boolean;
+  confirmed: boolean;
+  target?: string | null;
+  executor: "gsmtc" | "wm_appcommand" | "local_process" | "none";
+  before_state?: string | null;
+  after_state?: string | null;
+  error_code?: string | null;
+  user_message: string;
+  technical_message?: string | null;
+  metadata?: Record<string, unknown>;
 };
 
 export type ChatEntry = {

@@ -6,12 +6,13 @@ import shutil
 import subprocess
 import unicodedata
 import webbrowser
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
 from services.api.app.actions.windows_media_controls import send_media_command
+from services.api.app.models import ActionExecutionResult
 
 ALLOWED_ACTIONS = {
     "open_vscode", "open_spotify", "open_youtube", "open_youtube_music", "open_chrome",
@@ -51,7 +52,7 @@ ACTION_ALIASES = {
     "close_whatsapp": ("cierra whatsapp", "cierra wasap", "cierra guasap"),
     "close_steam": ("cierra steam", "cierra mis juegos"),
     "close_chrome": ("cierra chrome", "cierra navegador", "cierra google chrome"),
-    "media_pause": ("pausa la musica", "pausa la cancion", "pause la musica", "pause la cancion", "dale pausa a la musica", "pon pausa", "pausa spotify", "deten momentaneamente la musica"),
+    "media_pause": ("pausa la musica", "pausa la cancion", "pause la musica", "pause la cancion", "dale pausa a la musica", "pon pausa", "pon en pausa la musica", "pon en pausa la cancion", "pon un pausa la musica", "pon un pausa la cancion", "pausa spotify", "deten momentaneamente la musica"),
     "media_play": ("reanuda la musica", "reanude la musica", "ranude la musica", "reanude spotify", "ranude spotify", "continua la cancion", "continua con la musica", "sigue con la cancion", "sigue reproduciendo", "dale play a la musica", "dale play", "pon play", "vuelve a poner la musica", "vuelve a reproducir la musica", "reanuda spotify"),
     "media_play_pause": ("reproduce la musica", "reproducir la musica", "reproduce spotify"),
     "media_next": ("siguiente cancion", "pasa a la siguiente cancion", "cambia de cancion", "pon la siguiente"),
@@ -101,6 +102,7 @@ class ActionDecision:
     needs_confirmation: bool
     source: str
     query: str | None = None
+    target: str | None = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +114,8 @@ class ActionResult:
     requires_confirmation: bool = False
     action_type: str = "open"
     reason: str | None = None
+    execution: ActionExecutionResult | None = None
+    metadata: dict[str, object] = field(default_factory=dict)
 
 
 def normalize_text(text: str) -> str:
@@ -218,7 +222,7 @@ def resolve_direct_media_command(normalized_text: str) -> str | None:
 
 def has_media_verb(normalized_text: str) -> bool:
     return normalized_text.startswith((
-        "pausa", "pon pausa", "reanuda", "ranude", "continua ", "sigue ", "dale play", "pon play", "dale pausa", "vuelve a reproducir",
+        "pausa", "pon pausa", "pon en pausa", "pon un pausa", "reanuda", "ranude", "continua ", "sigue ", "dale play", "pon play", "dale pausa", "vuelve a reproducir",
         "siguiente ", "pasa a la siguiente", "pon la siguiente", "cancion anterior",
         "pon la anterior", "deten ", "para ",
     ))
@@ -229,6 +233,15 @@ def has_media_target(normalized_text: str) -> bool:
         return True
     playback_targets = ("musica", "cancion", "reproduccion", "spotify", "audio", "pista", "reproduciendo", "la siguiente", "la anterior")
     return any(target in normalized_text for target in playback_targets)
+
+
+def extract_media_target(text: str) -> str | None:
+    normalized = normalize_text(text)
+    if "youtube music" in normalized:
+        return "youtube music"
+    if "spotify" in normalized:
+        return "spotify"
+    return None
 
 
 def is_player_volume_request(text: str) -> bool:
@@ -371,7 +384,7 @@ def match_deterministic(text: str) -> ActionDecision | None:
         return None
     direct_action_id = resolve_direct_media_command(normalized)
     if direct_action_id is not None:
-        return ActionDecision(direct_action_id, 1.0, False, "deterministic")
+        return ActionDecision(direct_action_id, 1.0, False, "deterministic", target=extract_media_target(normalized))
     match_text = normalized
     for prefix in ("abre otra ventana de ", "abre otra instancia de ", "abre otro "):
         if match_text.startswith(prefix):
@@ -387,7 +400,7 @@ def match_deterministic(text: str) -> ActionDecision | None:
             close = action_id.startswith("close_")
             ambiguous = alias in AMBIGUOUS_ALIASES
             repeat = "5" if action_id in {"volume_up", "volume_down"} and "bastante" in normalized else "1" if action_id in {"volume_up", "volume_down"} and "poco" in normalized else None
-            return ActionDecision(action_id, 0.60 if ambiguous else 1.0, close or ambiguous, "deterministic", query=repeat)
+            return ActionDecision(action_id, 0.60 if ambiguous else 1.0, close or ambiguous, "deterministic", query=repeat, target=extract_media_target(normalized))
     fuzzy_matches = []
     for action_id, aliases in ACTION_ALIASES.items():
         for alias in aliases:
