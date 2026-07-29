@@ -2,16 +2,20 @@
 import re
 import logging
 import time
+import os
 from dataclasses import dataclass, field
 
 from services.api.app.adapters.ollama import OllamaRuntimeProvider
+from services.api.app.actions.action_intent_registry import action_id_for_intent, get_action_spec
 from services.api.app.actions.local_actions import (
     ALLOWED_ACTIONS, ACTION_LABELS, ActionDecision, ActionResult, confirmation_result,
     blocked_action_request, execute_action, extract_search_decision, is_ambiguous_volume_request, is_blocked_request, is_explanatory_request, is_media_negation, is_player_volume_percentage_request, is_player_volume_request, match_deterministic, normalize_action_command, normalize_text, requests_other_instance,
     search_without_query, unsupported_tab_request,
 )
 from services.api.app.actions.local_actions import has_action_target, has_explicit_action_intent
-from services.api.app.models import ChatMessage, ChatRequest
+from services.api.app.actions.windows_media_sessions import TRANSPORT_ACTIONS, execute_media_session_action, normalize_executor_target
+from services.api.app.models import ActionExecutionResult, ChatMessage, ChatRequest
+from services.api.app.services.semantic_action_router import SemanticActionRouter, SemanticRouterError, is_compound_action_request, looks_like_local_action_request
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +47,11 @@ class PendingLocalAction:
 class ActionRouter:
     ollama: OllamaRuntimeProvider
     pending: dict[str, PendingLocalAction] = field(default_factory=dict)
+    semantic_router: SemanticActionRouter | None = None
+
+    def __post_init__(self) -> None:
+        if self.semantic_router is None:
+            self.semantic_router = SemanticActionRouter(self.ollama)
 
     async def resolve(self, text: str, *, key: str = "default", gaming_mode: bool = False) -> ActionResult | None:
         now = time.monotonic()
@@ -55,7 +64,7 @@ class ActionRouter:
         if pending is not None:
             if self._is_positive_confirmation(text):
                 self.pending.pop(key, None)
-                return execute_action(ActionDecision(pending.action_id, 1.0, False, "confirmation"), force=True)
+                return await self._execute_decision(ActionDecision(pending.action_id, 1.0, False, "confirmation"), force=True)
             if self._is_negative_confirmation(text):
                 self.pending.pop(key, None)
                 reply = "Entendido, no la cerrare." if pending.action_type == "close" else "Entendido, no ejecutare esa accion."
@@ -67,9 +76,20 @@ class ActionRouter:
             return ActionResult("none", "Entendido, no cambiare la reproduccion.", "media_control_action", "warning", action_type="media_control", reason="cancelled")
         normalized_text = normalize_action_command(text)
         explicit_action_intent = has_explicit_action_intent(normalized_text)
+        semantic_candidate = looks_like_local_action_request(normalized_text)
         if not explicit_action_intent:
-            logger.info("Action routing normalized_text=%r explicit_action_intent=false selected_route=chat rejection_reason=no_explicit_action_verb", normalized_text)
-            return None
+            logger.info("Action routing normalized_text=%r explicit_action_intent=false semantic_router_called=true", normalized_text)
+        if is_compound_action_request(normalized_text) and not is_blocked_request(normalized_text) and not is_media_negation(normalized_text):
+            logger.info("Semantic routing route=plan confidence=1.00 reason=compound_request")
+            return ActionResult(
+                "none",
+                "Entendí que quieres realizar varias acciones, pero todavía no tengo habilitada la ejecución de planes compuestos.",
+                "controlled_clarification",
+                "warning",
+                action_type="local_action",
+                reason="plan_not_implemented",
+                metadata={"semantic_route": "plan", "selected_model_route": "thinking_plan", "semantic_confidence": 1.0},
+            )
         logger.info("Action routing normalized_text=%r explicit_action_intent=true", normalized_text)
         special = unsupported_tab_request(normalized_text)
         if special is not None:
@@ -77,7 +97,7 @@ class ActionRouter:
         blocked = blocked_action_request(normalized_text)
         if blocked is not None:
             return blocked
-        if search_without_query(normalized_text):
+        if explicit_action_intent and search_without_query(normalized_text):
             return ActionResult("search_web", "Que quieres que busque?", "web_search_action", "warning")
         has_percentage = bool(re.search(r"\d+\s*%", text) or re.search(r"\d+\s+por ciento", normalized_text))
         if is_player_volume_percentage_request(normalized_text):
@@ -88,28 +108,54 @@ class ActionRouter:
             return ActionResult("volume_up", "Quieres bajar el volumen de Windows o el de Spotify?", "media_control_action", "warning", action_type="media_control", reason="ambiguous_volume")
         if is_player_volume_request(normalized_text):
             return ActionResult("volume_up", "Todavia no tengo conectado el volumen interno de Spotify. Puedo ajustar el volumen de Windows.", "media_control_action", "warning", action_type="media_control", reason="unsupported_spotify_volume")
-        search_decision = extract_search_decision(normalized_text)
+        search_decision = extract_search_decision(normalized_text) if explicit_action_intent else None
         if search_decision is not None:
             logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=search matched_action=%s match_source=%s confidence=%.2f", normalized_text, search_decision.action_id, search_decision.source, search_decision.confidence)
             if gaming_mode:
                 return self._save_gaming_confirmation(key, text, search_decision, now)
             return execute_action(search_decision)
-        decision = match_deterministic(normalized_text)
-        if decision is None and not is_blocked_request(normalized_text) and not is_explanatory_request(normalized_text) and self.ollama.is_configured():
-            decision = await self._classify_with_ollama(normalized_text)
+        decision = match_deterministic(normalized_text) if explicit_action_intent else None
+        semantic_metadata: dict[str, object] = {}
+        if decision is None and not is_blocked_request(normalized_text) and not is_explanatory_request(normalized_text):
+            semantic_result = await self._resolve_semantic(normalized_text)
+            if semantic_result is not None:
+                decision, semantic_metadata = semantic_result
+                if decision.source in {"semantic_chat", "semantic_fresh_info"}:
+                    return None
+                if decision.source in {"semantic_clarification", "semantic_plan", "semantic_rejected"}:
+                    return ActionResult(
+                        "none",
+                        "No entendí con suficiente seguridad qué acción querías realizar." if decision.source != "semantic_plan" else "Esa solicitud requiere planificación y todavía no puedo ejecutarla como un plan completo.",
+                        "controlled_clarification",
+                        "warning",
+                        action_type="local_action",
+                        reason="semantic_low_confidence" if decision.source == "semantic_clarification" else "plan_not_implemented" if decision.source == "semantic_plan" else "semantic_rejected",
+                        metadata=semantic_metadata,
+                    )
+        if decision is None and not explicit_action_intent:
+            if semantic_candidate:
+                return ActionResult(
+                    "none",
+                    "No entendí con suficiente seguridad qué acción querías realizar.",
+                    "controlled_clarification",
+                    "warning",
+                    action_type="local_action",
+                    reason="semantic_router_unavailable",
+                )
+            return None
         if decision is not None and decision.source == "ollama":
             if decision.confidence < 0.90:
                 logger.info("Action routing normalized_text=%r selected_route=chat rejection_reason=low_ollama_confidence confidence=%.2f", normalized_text, decision.confidence)
                 decision = None
-            elif not decision.action_id.startswith("search_") and not has_action_target(normalized_text, decision.action_id):
+            elif not decision.action_id.startswith("search_") and decision.source != "semantic_action_ollama" and not has_action_target(normalized_text, decision.action_id):
                 logger.info("Action routing normalized_text=%r selected_route=chat rejection_reason=missing_action_target matched_action=%s", normalized_text, decision.action_id)
                 decision = None
         if decision is None or decision.action_id == "none" or decision.confidence < 0.40:
             logger.info("Action routing normalized_text=%r explicit_action_intent=true selected_route=warning rejection_reason=no_valid_action", normalized_text)
             return ActionResult(
                 "none",
-                "No reconoci bien la accion. Prueba diciendo: abre Spotify.",
-                "local_action",
+                "No entendí con suficiente seguridad qué acción querías realizar.",
+                "controlled_clarification",
                 "warning",
                 action_type="local_action",
                 reason="unrecognized_action",
@@ -125,9 +171,83 @@ class ActionRouter:
             return result
         if gaming_mode and (decision.action_id.startswith("open_") or decision.action_id.startswith("search_")):
             return self._save_gaming_confirmation(key, normalized_text, decision, now)
-        result = execute_action(decision, request_other_instance=requests_other_instance(normalized_text))
+        result = await self._execute_decision(decision, request_other_instance=requests_other_instance(normalized_text))
+        if semantic_metadata:
+            result.metadata.update(semantic_metadata)
         if result.requires_confirmation:
             self._save_pending(key, text, decision, result, now)
+        return result
+
+    async def _resolve_semantic(self, text: str) -> tuple[ActionDecision, dict[str, object]] | None:
+        if self.semantic_router is None or not self.semantic_router.enabled:
+            return None
+        try:
+            classification = await self.semantic_router.classify(text)
+        except SemanticRouterError as error:
+            logger.info("Semantic routing failed code=%s", error.code)
+            return None
+        logger.info(
+            "Semantic routing intent=%s target=%s route=%s confidence=%.2f provider=semantic_action_ollama",
+            classification.intent, classification.target, classification.route, classification.confidence,
+        )
+        if classification.route == "chat":
+            return ActionDecision("none", classification.confidence, False, "semantic_chat"), {"semantic_route": "chat", "semantic_confidence": classification.confidence}
+        if classification.route == "fresh_info":
+            return ActionDecision("none", classification.confidence, False, "semantic_fresh_info"), {"semantic_route": "fresh_info", "semantic_confidence": classification.confidence}
+        if classification.route == "plan":
+            return ActionDecision("none", classification.confidence, False, "semantic_plan"), {"semantic_route": "plan", "semantic_intent": classification.intent or "", "semantic_confidence": classification.confidence}
+        if classification.route == "clarify" or classification.confidence < self._semantic_clarify_confidence():
+            return ActionDecision("none", classification.confidence, False, "semantic_clarification"), {"semantic_route": "clarify", "semantic_intent": classification.intent or "", "semantic_confidence": classification.confidence}
+        if classification.confidence < self._semantic_min_confidence():
+            return ActionDecision("none", classification.confidence, False, "semantic_clarification"), {"semantic_route": "clarify", "semantic_intent": classification.intent or "", "semantic_confidence": classification.confidence}
+        action_id = action_id_for_intent(classification.intent or "", classification.target)
+        spec = get_action_spec(classification.intent)
+        if action_id is None or spec is None:
+            return ActionDecision("none", classification.confidence, False, "semantic_rejected"), {"semantic_route": "rejected", "semantic_intent": classification.intent or "", "semantic_confidence": classification.confidence}
+        return ActionDecision(action_id, classification.confidence, classification.requires_confirmation or spec.confirmation, "semantic_action_ollama", target=classification.target), {"semantic_route": "action", "semantic_intent": classification.intent or "", "semantic_confidence": classification.confidence}
+
+    @staticmethod
+    def _semantic_min_confidence() -> float:
+        try:
+            return float(os.getenv("AIRI_SEMANTIC_ACTION_MIN_CONFIDENCE", "0.90"))
+        except ValueError:
+            return 0.90
+
+    @staticmethod
+    def _semantic_clarify_confidence() -> float:
+        try:
+            return float(os.getenv("AIRI_SEMANTIC_ACTION_CLARIFY_CONFIDENCE", "0.70"))
+        except ValueError:
+            return 0.70
+
+    async def _execute_decision(self, decision: ActionDecision, *, force: bool = False, request_other_instance: bool = False) -> ActionResult:
+        if decision.action_id in TRANSPORT_ACTIONS:
+            execution = await execute_media_session_action(decision.action_id, normalize_executor_target(decision.target))
+            avatar_state = "success" if execution.status == "confirmed" else "warning" if execution.status == "sent_unconfirmed" else "error"
+            return ActionResult(
+                decision.action_id,
+                execution.user_message,
+                "semantic_action_ollama" if decision.source == "semantic_action_ollama" else "media_control_action",
+                avatar_state,
+                action_type="media_control",
+                reason=execution.error_code,
+                execution=execution,
+            )
+        result = execute_action(decision, force=force, request_other_instance=request_other_instance)
+        if decision.source == "semantic_action_ollama":
+            result.provider_used = "semantic_action_ollama"
+        if result.avatar_state == "success" and result.execution is None:
+            result.execution = ActionExecutionResult(
+                action_id=decision.action_id,
+                status="confirmed",
+                attempted=True,
+                sent=True,
+                confirmed=True,
+                target=decision.target or ACTION_LABELS.get(decision.action_id),
+                executor="local_process",
+                user_message=result.reply,
+                metadata={"source": decision.source},
+            )
         return result
 
     def _save_gaming_confirmation(self, key: str, text: str, decision: ActionDecision, now: float) -> ActionResult:
@@ -179,4 +299,5 @@ class ActionRouter:
         if not 0.0 <= confidence <= 1.0: return None
         query = payload.get("query")
         safe_query = query.strip()[:200] if isinstance(query, str) else None
-        return ActionDecision(action_id if isinstance(action_id, str) else "none", confidence, payload.get("needs_confirmation") is True, "ollama", safe_query)
+        target = payload.get("target") if isinstance(payload.get("target"), str) else None
+        return ActionDecision(action_id if isinstance(action_id, str) else "none", confidence, payload.get("needs_confirmation") is True, "ollama", safe_query, target)

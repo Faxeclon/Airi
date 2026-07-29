@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -22,6 +23,8 @@ from services.api.app.repositories.message_repository import MessageRepository
 from services.api.app.repositories.project_repository import ProjectRepository
 from services.api.app.services.intent_service import IntentService
 from services.api.app.services.memory_service import MemoryService
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """Eres Airi, una asistente personal de escritorio con personalidad cálida, cercana y expresiva.
 
@@ -144,6 +147,8 @@ class ChatRuntimeService:
             return f"context:{payload.area_id or '-'}:{payload.project_id or '-'}"
         return "default"
     async def respond(self, payload: ChatRuntimeRequest) -> ChatRuntimeResponse:
+        normalized_input = payload.message.strip().lower()
+        logger.info("Routing original=%r normalized=%r", payload.message[:300], normalized_input[:300])
         area = self._areas.get(payload.area_id)
         project = self._projects.get(payload.project_id)
         intent = self._intent.classify(payload.message)
@@ -155,6 +160,17 @@ class ChatRuntimeService:
         self._messages.create(conversation.id, "user", payload.message)
         action_result = await self._actions.resolve(payload.message, key=self._action_key(payload), gaming_mode=payload.gaming_mode)
         if action_result is not None:
+            logger.info(
+                "Execution action_id=%s provider=%s status=%s executor=%s confirmed=%s semantic_route=%s semantic_intent=%s semantic_confidence=%s",
+                action_result.action_id,
+                action_result.provider_used,
+                action_result.execution.status if action_result.execution else None,
+                action_result.execution.executor if action_result.execution else None,
+                action_result.execution.confirmed if action_result.execution else None,
+                action_result.metadata.get("semantic_route"),
+                action_result.metadata.get("semantic_intent"),
+                action_result.metadata.get("semantic_confidence"),
+            )
             action_reply = sanitize_assistant_reply(action_result.reply)
             self._messages.create(conversation.id, "assistant", action_reply)
             return ChatRuntimeResponse(
@@ -170,6 +186,7 @@ class ChatRuntimeService:
                 memory_saved=False,
                 memory_blocked=False,
                 action_event=self._build_action_event(action_result),
+                action_execution=action_result.execution,
             )
 
         saved_memory, blocked_memory = self._memory.detect_and_store_from_chat(
@@ -179,6 +196,7 @@ class ChatRuntimeService:
         )
 
         provider_choice = self._resolve_provider(payload.provider)
+        logger.info("Routing provider=%s deterministic_action_id=None semantic_route=None", provider_choice)
         area_name = area.name if area else "Sin area"
         project_name = project.name if project else "Sin proyecto"
         global_memories = self._memory.relevant_for_context(None, None, limit=6)
@@ -233,12 +251,12 @@ class ChatRuntimeService:
         elif result.requires_confirmation or result.provider_used == "local_action_pending":
             event_type = "confirmation"
             status = "pending"
+        elif result.action_type == "media_control":
+            event_type = "media_control"
+            status = "success" if result.execution and result.execution.status == "confirmed" else "error" if result.execution and result.execution.status == "failed" else "warning"
         elif result.avatar_state == "error":
             event_type = "error"
             status = "error"
-        elif result.action_type == "media_control":
-            event_type = "media_control"
-            status = "success" if result.avatar_state == "success" else "warning"
         elif action_id.startswith("search_"):
             event_type = "search"
             status = "success" if result.avatar_state == "success" else "warning"
@@ -262,6 +280,10 @@ class ChatRuntimeService:
             description=result.reply,
             status=status,
             source=source,
+            action_execution=result.execution,
+            interpretation=result.metadata.get("semantic_intent") if result.metadata.get("semantic_intent") else None,
+            confidence=float(result.metadata["semantic_confidence"]) if result.metadata.get("semantic_confidence") is not None else None,
+            route=str(result.metadata["semantic_route"]) if result.metadata.get("semantic_route") else None,
         )
 
     async def _generate_reply(

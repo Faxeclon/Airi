@@ -77,6 +77,11 @@ copy .env.example .env
 - `AIRI_GEMINI_FALLBACK_TO_LOCAL`, `AIRI_ENABLE_MOCK_FALLBACK`: políticas de fallback.
 - `AIRI_TTS_PROVIDER`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID`: configuración TTS; no guardar secretos en git.
 - `AIRI_STT_MODEL`: modelo faster-whisper para pruebas (`tiny`, `base` o `small`).
+- `AIRI_STT_PROCESS_ISOLATION=true`: ejecuta faster-whisper en un worker hijo persistente para proteger FastAPI de fallos nativos.
+- `AIRI_STT_WORKER_TIMEOUT_SECONDS=90`: tiempo máximo de espera del worker.
+- `AIRI_STT_PRELOAD=false`: deja el worker bajo demanda durante desarrollo.
+
+En Windows, GSMTC requiere las proyecciones `winrt-Windows.Media.Control`, `winrt-Windows.Foundation` y `winrt-Windows.Foundation.Collections`. PyWinRT las distribuye por namespace; `Media.Control` por sí solo no instala necesariamente `Foundation`.
 - `CODEX_CLI_PATH`, `CLAUDE_CODE_CLI_PATH`: reserved for future coding provider integrations.
 - `AIRI_CODING_SANDBOX_ROOT`: future isolated workspace root for safe coding runs.
 
@@ -183,6 +188,15 @@ La arquitectura principal separa desktop, API FastAPI, chat runtime, action rout
 
 ```txt
 Bloq Despl -> grabación -> STT -> validación -> normalización -> routing
+
+La carga de faster-whisper está aislada del proceso FastAPI. Consulta
+[`docs/stt.md`](docs/stt.md) para el diagnóstico independiente y los estados
+de error controlados.
+
+El routing de acciones usa reglas determinísticas como fast path y un
+clasificador semántico local de Ollama para frases no resueltas. El modelo solo
+devuelve intención JSON; nunca ejecuta acciones directamente. Consulta
+[`docs/model-routing.md`](docs/model-routing.md).
 -> confirmación si corresponde -> adaptador seguro -> TTS
 ```
 
@@ -206,6 +220,12 @@ La suite se ejecuta con:
 python -m pytest services/api/tests -q
 python -m compileall services/api/app
 ```
+
+## Multimedia en Windows
+
+Play, pause, siguiente, anterior y stop intentan usar GSMTC para seleccionar y verificar una sesión multimedia. WM_APPCOMMAND queda como fallback controlado para órdenes genéricas; si no se puede verificar el estado, Airi responde como `sent_unconfirmed` y no afirma éxito. El volumen de Windows sigue usando WM_APPCOMMAND. El volumen interno de Spotify todavía no está implementado.
+
+Consulta [docs/media-control.md](docs/media-control.md) y usa la utilidad de diagnóstico para listar sesiones sin ejecutar controles.
 
 ## Technical Debt
 

@@ -34,3 +34,6 @@ watchfiles==1.2.0
 websockets==16.0
 faster-whisper>=1.0.0
 python-multipart>=0.0.9
+winrt-Windows.Media.Control>=3.2.1,<4; platform_system == "Windows"
+winrt-Windows.Foundation>=3.2.1,<4; platform_system == "Windows"
+winrt-Windows.Foundation.Collections>=3.2.1,<4; platform_system == "Windows"

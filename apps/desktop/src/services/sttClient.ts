@@ -9,7 +9,26 @@ export type STTTranscriptionResult = {
   correction_applied: boolean;
   correction_confidence: number;
   correction_reason?: string | null;
+  execution?: {
+    status?: string;
+    error_code?: string | null;
+    user_message?: string | null;
+    technical_message?: string | null;
+    worker_generation?: number;
+  };
 };
+
+export class STTClientError extends Error {
+  readonly code?: string;
+  readonly technicalMessage?: string;
+
+  constructor(message: string, code?: string, technicalMessage?: string) {
+    super(message);
+    this.name = "STTClientError";
+    this.code = code;
+    this.technicalMessage = technicalMessage;
+  }
+}
 
 export const PREFERRED_AUDIO_MIME_TYPES = [
   "audio/wav",
@@ -109,13 +128,20 @@ export async function transcribeAudio(
       body: formData,
       signal: controller.signal,
     });
-    let payload: Partial<STTTranscriptionResult> & { detail?: string } = {};
+    let payload: Partial<STTTranscriptionResult> & { detail?: string | Record<string, unknown> } = {};
     try {
       payload = (await response.json()) as Partial<STTTranscriptionResult> & { detail?: string };
     } catch {
       // Keep the HTTP error useful even when the server returns no JSON.
     }
-    if (!response.ok) throw new Error(payload.detail || `STT error ${response.status}`);
+    if (!response.ok) {
+      const detail = payload.detail;
+      if (detail && typeof detail === "object") {
+        const userMessage = typeof detail.user_message === "string" ? detail.user_message : `STT error ${response.status}`;
+        throw new STTClientError(userMessage, typeof detail.error_code === "string" ? detail.error_code : undefined, typeof detail.technical_message === "string" ? detail.technical_message : undefined);
+      }
+      throw new STTClientError(typeof detail === "string" ? detail : `STT error ${response.status}`);
+    }
     const text = payload.text?.trim();
     if (!text) throw new Error("STT no devolvio texto.");
     return {
@@ -126,6 +152,7 @@ export async function transcribeAudio(
       correction_applied: payload.correction_applied === true,
       correction_confidence: payload.correction_confidence ?? 0,
       correction_reason: payload.correction_reason,
+      execution: payload.execution,
     };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {

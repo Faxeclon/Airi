@@ -50,7 +50,7 @@ class OllamaRuntimeProvider(AIProviderAdapter):
     def is_configured(self) -> bool:
         return bool(self.config.base_url and self.config.model)
 
-    async def chat(self, request: ChatRequest, *, reasoning: bool = False) -> ProviderResponse:
+    async def chat(self, request: ChatRequest, *, reasoning: bool = False, timeout_seconds: float | None = None) -> ProviderResponse:
         if not self.is_configured():
             raise OllamaRuntimeError("Ollama no está configurado.")
 
@@ -71,7 +71,7 @@ class OllamaRuntimeProvider(AIProviderAdapter):
         }
 
         try:
-            async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT_SECONDS) as client:
+            async with httpx.AsyncClient(timeout=timeout_seconds or OLLAMA_TIMEOUT_SECONDS) as client:
                 response = await client.post(f"{self.config.base_url}/api/chat", json=payload)
                 response.raise_for_status()
                 data = response.json()

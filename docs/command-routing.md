@@ -48,6 +48,8 @@ Frases como `sube la música`, `baja la música`, `pon la música más fuerte` o
 
 `pon Spotify` puede abrir Spotify, pero `pon Spotify al 50 por ciento` se interpreta primero como porcentaje de volumen interno de Spotify y devuelve una limitación controlada; nunca abre Spotify.
 
+Los comandos de transporte pasan después del routing a GSMTC, donde la acción solo se marca como confirmada si el estado posterior se verifica. Sin esa evidencia, la respuesta es neutral y queda registrada como `sent_unconfirmed`.
+
 ## Respuestas controladas
 
 Si una frase tiene intención explícita pero no produce una decisión válida, el router devuelve un warning controlado. No se envía al runtime conversacional para que afirme una ejecución inexistente.

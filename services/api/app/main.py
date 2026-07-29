@@ -2,6 +2,7 @@
 from fastapi.middleware.cors import CORSMiddleware
 
 from services.api.app.routers import agent, areas, chat, coding, memories, projects, providers, stt, tts
+from services.api.app.services.stt_worker_manager import shutdown_stt_worker_manager
 
 app = FastAPI(title="Airi API", version="0.1.0")
 
@@ -12,6 +13,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("shutdown")
+def shutdown_workers() -> None:
+    shutdown_stt_worker_manager()
 
 
 @app.get("/health")

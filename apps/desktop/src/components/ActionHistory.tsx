@@ -26,6 +26,13 @@ export function ActionHistory({ events }: ActionHistoryProps) {
               <div className="action-history-copy">
                 <strong>{event.label}</strong>
                 <p>{event.description}</p>
+                {event.interpretation ? <small>Interpretación: {event.interpretation}{event.confidence != null ? ` · ${Math.round(event.confidence * 100)} %` : ""}</small> : null}
+                {event.action_execution ? (
+                  <small>
+                    Resultado: {event.action_execution.status === "confirmed" ? "Confirmado" : event.action_execution.status === "sent_unconfirmed" ? "Enviado, sin confirmar" : "Falló"}
+                    {event.action_execution.target ? ` · Destino: ${event.action_execution.target}` : ""}
+                  </small>
+                ) : null}
               </div>
               <time dateTime={event.timestamp}>{formatTime(event.timestamp)}</time>
             </article>
